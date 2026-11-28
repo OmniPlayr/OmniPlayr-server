@@ -1,35 +1,36 @@
-# Frontend plugins and playback fixes
+# Find your OmniPlayr server on the local network
 
-Frontend plugins now rebuild correctly on main, frontend-only plugins show their icons in Settings, and the desktop playback handoff banner is visible again. Mobile navigation and release notes also get a few layout fixes.
+OmniPlayr Companion can find named servers on your local network. The setup wizard now saves your server name alongside your accounts, and Settings gives you clearer information before you install an update.
 
-![](assets/images/releases/plugin-fixes.svg)
+![](assets/images/releases/player.svg)
 
-## Frontend plugins on main
-
-![](assets/images/releases/plugins.svg)
-
-- Installing, updating, or removing a frontend plugin rebuilds the production frontend using the running Compose project. The backend and database can stay up while it rebuilds.
-- Frontend plugin dependencies are installed as part of the production build. If one plugin fails to load, the remaining plugins can still start.
-- Settings loads icons from the component that provides them, so frontend-only plugins like Lyrics and Queue show their icons.
-
-## Reading the changelog
-
-![](assets/images/releases/updates.svg)
-
-- On mobile, the changelog fills the space above the bottom navigation, with its header and close controls in view.
-- There’s more space above the version number at the top of the notes.
-- GitHub release notes show smaller illustrations and the in-app notes keep their existing layout.
-
-## Playback handoff on desktop
+## Local server discovery
 
 ![](assets/images/releases/devices.svg)
 
-- When another device is playing, the desktop handoff banner sits above the dashboard so you can switch devices or play separately.
-- Popups cover the desktop player and its handoff banner while they’re open.
+- OmniPlayr announces its name, stable server ID, and published web port over mDNS. Companion can use that information to find the server on your local network.
+- Discovery detects the frontend port published by Docker Compose, including custom port mappings. It prefers port 8223 when that port is available. The frontend forwards API and WebSocket traffic on custom ports.
+- Discovery runs with Docker Engine on Linux. On Docker Desktop, connect to the server using its address.
+- For an existing installation that keeps its Compose file during updates, apply the new discovery service and shared volume from the release’s Compose file before starting discovery.
 
-## Mobile navigation and mini-player
+## Server setup
+
+![](assets/images/releases/profiles.svg)
+
+- Choose a server name while creating your accounts. Existing installations get a default name and a persistent server ID when the database schema updates.
+- The wizard checks for an admin account, reports failed saves, and marks setup complete after the server and accounts have been saved.
+- If you reload the wizard before finishing, you can authenticate again and continue with the accounts you already saved.
+
+## Update checks and release publishing
+
+![](assets/images/releases/updates.svg)
+
+- Settings uses an in-app confirmation before installing an update. Update indicators clear when a new check finds that the server is up to date.
+- Update checks require matching backend and frontend release channels. The installer verifies that the downloaded versions still match the check before applying the update.
+- Backend and frontend version jobs can run independently and retry competing pushes. Production release manifests wait for the production version and Compose files and include the discovery service.
+
+## Interface polish
 
 ![](assets/images/releases/track-actions.svg)
 
-- The Home icon turns purple whenever you’re on the Home page.
-- Mobile pages have more space at the bottom so the mini-player leaves the last item or control reachable.
+- Text and password fields now animate their border color when focused.

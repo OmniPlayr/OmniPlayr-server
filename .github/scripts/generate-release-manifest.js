@@ -26,6 +26,7 @@ const files = [
   { group: 'backend', path: 'backend/main.py' },
   { group: 'backend', path: 'backend/requirements.txt' },
   { group: 'frontend', path: 'frontend/.gitignore' },
+  { group: 'frontend', path: 'frontend/.dockerignore' },
   { group: 'frontend', path: 'frontend/Dockerfile' },
   { group: 'frontend', path: 'frontend/Dockerfile.dev' },
   { group: 'frontend', path: 'frontend/eslint.config.js' },

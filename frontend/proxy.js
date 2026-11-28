@@ -1,11 +1,14 @@
 const net = require('net');
-const tls = require('tls');
+const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
 
 const PROXY_PORT = parseInt(process.env.PROXY_PORT || '8223');
 const VITE_PORT = parseInt(process.env.VITE_PORT || '8222');
+const BACKEND_HOST = process.env.BACKEND_HOST || 'backend';
+const BACKEND_PORT = 8224;
 const CERT_DIR = process.env.CERT_DIR || '/app/certs';
 const CERT_FILE = path.join(CERT_DIR, 'frontend.crt');
 const KEY_FILE = path.join(CERT_DIR, 'frontend.key');
@@ -35,118 +38,95 @@ function ensureCerts() {
     console.log('Frontend certificate generated');
 }
 
-function response(status, statusText, headers, body) {
-    const payload = Buffer.isBuffer(body) ? body : Buffer.from(body);
-    const lines = [
-        `HTTP/1.1 ${status} ${statusText}`,
-        `Content-Length: ${payload.length}`,
-        ...Object.entries(headers).map(([name, value]) => `${name}: ${value}`),
-        '',
-        '',
-    ];
-    return Buffer.concat([Buffer.from(lines.join('\r\n')), payload]);
-}
-
-function serveFatalState(src) {
+function serveFatalState(res) {
+    const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
     try {
         const body = fs.existsSync(FATAL_STATE_FILE)
             ? fs.readFileSync(FATAL_STATE_FILE)
             : Buffer.from(JSON.stringify({ active: false }));
-        src.end(response(200, 'OK', {
-            'Content-Type': 'application/json',
-            'Cache-Control': 'no-store',
-        }, body));
+        res.writeHead(200, headers).end(body);
     } catch (err) {
-        src.end(response(500, 'Internal Server Error', {
-            'Content-Type': 'application/json',
-            'Cache-Control': 'no-store',
-        }, JSON.stringify({
-            active: false,
-            error: err.message,
-        })));
+        res.writeHead(500, headers).end(JSON.stringify({ active: false, error: err.message }));
     }
 }
 
-function proxyRequest(src, firstChunk) {
-    src.pause();
+function upstreamOptions(req, headers) {
+    const pathname = req.url.split('?')[0];
+    const isApi = pathname === '/api' || pathname.startsWith('/api/');
+    return {
+        host: isApi ? BACKEND_HOST : '127.0.0.1',
+        port: isApi ? BACKEND_PORT : VITE_PORT,
+        method: req.method,
+        path: req.url,
+        headers: { ...headers, 'x-forwarded-proto': req.socket.encrypted ? 'https' : 'http' },
+    };
+}
 
-    const dst = net.createConnection({ port: VITE_PORT, host: '127.0.0.1' }, () => {
-        dst.write(firstChunk);
-        src.pipe(dst);
-        dst.pipe(src);
-        src.resume();
+function forwardHeaders(headers) {
+    const forwarded = { ...headers };
+    const connectionHeaders = (headers.connection || '').split(',');
+    for (const name of ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
+        'te', 'trailer', 'transfer-encoding', 'upgrade', ...connectionHeaders]) {
+        delete forwarded[name.trim().toLowerCase()];
+    }
+    return forwarded;
+}
+
+function proxyRequest(req, res) {
+    if (req.url.split('?')[0] === '/omniplayr-fatal-state.json') {
+        serveFatalState(res);
+        return;
+    }
+    const upstream = http.request(upstreamOptions(req, forwardHeaders(req.headers)), incoming => {
+        res.writeHead(incoming.statusCode, forwardHeaders(incoming.headers));
+        incoming.on('error', () => res.destroy());
+        incoming.pipe(res);
     });
-
-    src.on('error', () => dst.destroy());
-    dst.on('error', () => src.destroy());
+    upstream.on('error', () => {
+        if (res.headersSent) res.destroy();
+        else res.writeHead(502).end();
+    });
+    res.on('close', () => {
+        if (!res.writableFinished) upstream.destroy();
+    });
+    req.pipe(upstream);
 }
 
-function handleHttpStream(src, initialChunk = null) {
-    let buffered = initialChunk || Buffer.alloc(0);
-
-    function processChunk(chunk) {
-        if (chunk.length) {
-            buffered = Buffer.concat([buffered, chunk]);
+function proxyUpgrade(req, socket, head) {
+    const upstream = http.request(upstreamOptions(req, req.headers));
+    upstream.on('upgrade', (incoming, upstreamSocket, upstreamHead) => {
+        const lines = ['HTTP/1.1 ' + incoming.statusCode + ' ' + incoming.statusMessage];
+        for (let i = 0; i < incoming.rawHeaders.length; i += 2) {
+            lines.push(incoming.rawHeaders[i] + ': ' + incoming.rawHeaders[i + 1]);
         }
-
-        const firstLineEnd = buffered.indexOf('\r\n');
-
-        if (firstLineEnd === -1 && buffered.length < 8192) {
-            return;
-        }
-
-        src.off('data', processChunk);
-        src.pause();
-
-        const firstLine = buffered
-            .toString('latin1', 0, Math.min(buffered.length, 8192))
-            .split('\r\n')[0] || '';
-
-        const [, requestPath] = firstLine.match(/^[A-Z]+\s+([^\s]+)\s+HTTP\/\d(?:\.\d)?$/) || [];
-        const cleanPath = requestPath?.split('?')[0];
-
-        if (cleanPath === '/omniplayr-fatal-state.json') {
-            serveFatalState(src);
-            return;
-        }
-
-        proxyRequest(src, buffered);
-    }
-
-    src.on('data', processChunk);
-
-    if (buffered.length) {
-        processChunk(Buffer.alloc(0));
-    } else {
-        src.resume();
-    }
+        socket.write(lines.join('\r\n') + '\r\n\r\n');
+        socket.write(upstreamHead);
+        upstreamSocket.write(head);
+        upstreamSocket.on('error', () => socket.destroy());
+        upstreamSocket.on('close', () => socket.destroy());
+        socket.on('close', () => upstreamSocket.destroy());
+        socket.pipe(upstreamSocket).pipe(socket);
+    });
+    upstream.on('response', incoming => {
+        incoming.resume();
+        socket.end('HTTP/1.1 ' + incoming.statusCode + ' ' + incoming.statusMessage +
+            '\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+    });
+    upstream.on('error', () => socket.destroy());
+    socket.on('error', () => upstream.destroy());
+    upstream.end();
 }
 
 function handle(conn) {
     conn.once('readable', () => {
         const peek = conn.read(1);
-
         if (!peek) {
             conn.destroy();
             return;
         }
-
-        const isTLS = peek[0] === 0x16;
-
-        if (isTLS) {
-            conn.unshift(peek);
-
-            const src = new tls.TLSSocket(conn, {
-                isServer: true,
-                cert,
-                key,
-            });
-
-            handleHttpStream(src);
-            return;
-        }
-
-        handleHttpStream(conn, peek);
+        conn.unshift(peek);
+        const server = peek[0] === 0x16 ? httpsServer : httpServer;
+        server.emit('connection', conn);
     });
 }
 
@@ -154,9 +134,13 @@ ensureCerts();
 
 const cert = fs.readFileSync(CERT_FILE);
 const key = fs.readFileSync(KEY_FILE);
+const httpServer = http.createServer(proxyRequest);
+const httpsServer = https.createServer({ cert, key }, proxyRequest);
+httpServer.on('upgrade', proxyUpgrade);
+httpsServer.on('upgrade', proxyUpgrade);
 
 net.createServer(handle)
     .on('error', err => console.error('Proxy error:', err.message))
     .listen(PROXY_PORT, '0.0.0.0', () => {
-        console.log(`Proxy on :${PROXY_PORT} → :${VITE_PORT} (HTTP + HTTPS)`);
+        console.log('Proxy on :' + PROXY_PORT + ' (HTTP + HTTPS)');
     });

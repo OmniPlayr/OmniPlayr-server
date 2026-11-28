@@ -156,8 +156,8 @@ function About({ updateAvailable, onRefreshCheck }: {
         return () => controller.abort();
     }, [frontendBranch]);
 
-    const hasUpdate = !!(github && (
-        updateAvailable || isNewer(frontend, github.frontend) || (server && isNewer(server, github.backend))
+    const hasUpdate = updateAvailable || !!(github && !githubStale && (
+        isNewer(frontend, github.frontend) || (server && isNewer(server, github.backend))
     ));
     let status = 'settings.about.update.up_to_date';
     if (hasUpdate) status = 'settings.about.update.available';
