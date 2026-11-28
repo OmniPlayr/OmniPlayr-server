@@ -166,6 +166,19 @@
     "notifications.title": "Meldingen",
     "notifications.empty": "Het is hier een beetje leeg...",
     "notifications.delete": "Verwijderen",
+    "notifications.read_all": "Alles markeren als gelezen",
+    "notifications.clear_all": "Alles wissen",
+    "notifications.clear_all_confirm": "Wil je alle meldingen van je account verwijderen?",
+    "notifications.open_link": "Link openen",
+    "notifications.show_older": "Oudere meldingen tonen",
+    "changelog.title": "Wat is er nieuw?",
+    "changelog.github": "Bekijk deze release op GitHub",
+    "changelog.current": "Huidige wijzigingen bekijken",
+    "settings.about.version.title": "Geïnstalleerde versies",
+    "settings.about.update.status_unknown": "Updatestatus niet beschikbaar",
+    "settings.about.update.confirm": "De server wordt opnieuw gestart om de update te installeren. Doorgaan?",
+    "settings.about.update.failed": "Het updateverzoek is mislukt. Probeer het opnieuw.",
+    "settings.about.github_unavailable": "Kon de gegevens van GitHub niet laden.",
 
     // --- End notifications translations
 
@@ -176,10 +189,13 @@
     "login.subtitle": "Voer het serverwachtwoord in om door te gaan",
     "login.button": "Inloggen",
     
-    "login.password.popup.title": "Voer wachtwoord in",
-    "login.password.popup.text": "Om door te gaan, voer het wachtwoord van je account in.",
+    "login.password.popup.title": "Voer je wachtwoord in om dit profiel te ontgrendelen.",
+    "login.password.popup.text": "Profielvergrendeling is momenteel actief.",
     "login.password.popup.placeholder": "Wachtwoord",
     "login.password.popup.button": "Inloggen",
+
+    "login.pin.popup.title": "Voer je pincode in om dit profiel te ontgrendelen.",
+    "login.pin.popup.text": "Profielvergrendeling is momenteel actief.",
 
     "login.2fa.popup.title": "Voer code in",
     "login.2fa.popup.text": "Voer de code uit je authenticator-app in om verder te gaan",
@@ -189,7 +205,9 @@
     "login.2fa.popup.use-backup": "Gebruik een backupcode",
 
     "login.error.wrong-code": "De code die je hebt ingevoerd is onjuist.",
+    "login.error.failed": "Inloggen is mislukt. Probeer het opnieuw.",
     "login.error.wrong-password": "Het wachtwoord dat je hebt ingevoerd is onjuist.",
+    "login.pin.error.invalid": "Onjuiste pincode. Probeer het opnieuw.",
 
     // --- End login translations
 
@@ -251,6 +269,26 @@
     "settings.profile.logins.this_device": "Dit apparaat",
 
     "settings.profile.security": "Beveiliging",
+    "settings.profile.pin": "Pincode",
+    "settings.profile.pin.text": "Vergrendel je profiel met een pincode.",
+    "settings.profile.pin.change": "Wijzig pincode",
+    "settings.profile.pin.set": "Stel pincode in",
+    "settings.profile.pin.title.current": "Voer je huidige pincode in",
+    "settings.profile.pin.title.new": "Voer je nieuwe pincode in",
+    "settings.profile.pin.title.confirm": "Bevestig je nieuwe pincode",
+    "settings.profile.pin.text.current": "Voer je huidige pincode in om verder te gaan.",
+    "settings.profile.pin.text.new": "Kies de lengte van je pincode en voer je nieuwe pincode in.",
+    "settings.profile.pin.text.confirm": "Voer je nieuwe pincode opnieuw in om deze op te slaan.",
+    "settings.profile.pin.length": "Lengte van de pincode",
+    "settings.profile.pin.digits": "{{length}} cijfers",
+    "settings.profile.pin.error.confirm": "De pincodes komen niet overeen. Probeer het opnieuw.",
+    "settings.profile.pin.toast.changed": "Pincode gewijzigd. Meld je opnieuw aan met je nieuwe pincode.",
+    "settings.profile.pin.toast.set": "Pincode ingesteld. Meld je opnieuw aan met je nieuwe pincode.",
+    "settings.profile.pin.remove": "Verwijder pincode",
+    "settings.profile.pin.remove.text": "Voer je huidige pincode in en kies Verwijder pincode. Je profiel vraagt daarna niet meer om een pincode.",
+    "settings.profile.pin.remove.requires_2fa_disabled": "Schakel tweestapsverificatie uit voordat je je pincode verwijdert.",
+    "settings.profile.pin.toast.removed": "Pincode verwijderd. Kies je profiel om je opnieuw aan te melden.",
+
     "settings.profile.password": "Wachtwoord",
     "settings.profile.password.text": "Het instellen van een wachtwoord zorgt er voor dat je account veilig blijft.",
 
@@ -258,6 +296,7 @@
     "settings.profile.password.set": "Stel Wachtwoord In",
 
     "settings.profile.password.popup.title.change": "Verander Wachtwoord",
+    "settings.profile.password.popup.title.current": "Voer je huidige wachtwoord in",
     "settings.profile.password.popup.title.set": "Stel Wachtwoord In",
 
     "settings.profile.password.popup.submit.set": "Stel Wachtwoord In",
@@ -519,5 +558,8 @@
 
     // --- Start Info Bar translations
     "info-bar.nothing-playing": "Niks aan het afspelen",
+    "info-bar.now-playing": "Wordt nu afgespeeld",
+    "player.actions": "Nummeracties",
+    "player.current-song": "Huidig nummer",
     // --- End Info Bar translations
 }

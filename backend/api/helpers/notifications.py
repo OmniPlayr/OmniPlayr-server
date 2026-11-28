@@ -163,12 +163,33 @@ def mark_read(notification_id: int, account_id: int) -> bool:
     with get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "UPDATE notifications SET read = TRUE WHERE id = %s AND account_id = %s RETURNING id",
+                "UPDATE notifications SET read = TRUE WHERE id = %s AND account_id = %s AND read = FALSE RETURNING id",
                 (notification_id, account_id),
             )
             result = cur.fetchone()
         conn.commit()
     return result is not None
+
+
+def mark_all_read(account_id: int) -> list[int]:
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE notifications SET read = TRUE WHERE account_id = %s AND read = FALSE RETURNING id",
+                (account_id,),
+            )
+            ids = [row["id"] for row in cur.fetchall()]
+        conn.commit()
+    return ids
+
+
+def clear_notifications(account_id: int) -> list[int]:
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM notifications WHERE account_id = %s RETURNING id", (account_id,))
+            ids = [row["id"] for row in cur.fetchall()]
+        conn.commit()
+    return ids
 
 
 def delete_notification(notification_id: int, account_id: int) -> bool:

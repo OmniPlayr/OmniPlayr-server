@@ -62,6 +62,7 @@ export type {
 } from './player';
 export {
     emit,
+    getInfoBars,
     getPluginsMenuItems,
     getRoutes,
     getTab,
@@ -73,6 +74,7 @@ export {
     on,
     onPluginsLoaded,
     registerPluginsMenuItem,
+    registerPlayerAction,
     registerRoute,
     registerTab,
     registerInfobar,
@@ -82,6 +84,8 @@ export {
 export type {
     PluginConfig,
     PluginMenuItem,
+    PlayerAction,
+    PlayerActionContext,
     PluginRoute,
     PluginTab,
 } from './plugins';

@@ -195,6 +195,12 @@ function main() {
   fs.mkdirSync(outputDir, { recursive: true });
   fs.writeFileSync(path.join(outputDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   fs.writeFileSync(path.join(outputDir, 'release-files.txt'), `${records.map((record) => record.path).join('\n')}\n`);
+  const notesPath = path.join(repoRoot, 'frontend', 'src', 'CHANGELOG.md');
+  if (!manifest.prerelease && fs.existsSync(notesPath)) {
+    const artworkUrl = `https://raw.githubusercontent.com/OmniPlayr/OmniPlayr-server/${commit}/frontend/src/assets/images/releases/`;
+    const notes = fs.readFileSync(notesPath, 'utf8').trim().replaceAll('](assets/images/releases/', '](' + artworkUrl);
+    fs.writeFileSync(path.join(outputDir, 'release-notes.md'), `${notes}\n`);
+  }
   fs.writeFileSync(path.join(outputDir, 'release-env.txt'), [
     `TAG_NAME=${tagName}`,
     `RELEASE_NAME=OmniPlayr ${backendSafeVersion} / ${frontendSafeVersion} (${branch})`,

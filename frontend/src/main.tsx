@@ -1,3 +1,5 @@
+// Parser Action
+// @devonly.look-for-start
 import './i18n'
 import { StrictMode, useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
@@ -34,13 +36,17 @@ import Shutdown from './Shutdown.tsx';
 import { generateCssVars } from './modules/customColor.ts';
 import MobileNotifications from './MobileNotifications.tsx';
 import { NotificationsProvider } from './modules/NotificationsContext';
+import { ReleaseChangelogOnLaunch } from './ReleaseChangelog';
 import { player } from './modules/player';
 import Updating from './Updating.tsx';
 import Failure from './Fail.tsx';
 import '@wokki20/jspt/dist/jspt.css';
 import { useIsMobile } from './modules/useIsMobile';
+// @devonly.start
 import DeveloperContext from './modules/DeveloperContext';
+// @devonly.end
 import './styles/index.css';
+import PinPopup from './modules/PinPopup.tsx';
 
 export { useIsMobile } from './modules/useIsMobile';
 declare global {
@@ -211,7 +217,8 @@ function AppShell() {
     const navigate = useNavigate();
     const [isAuth, setIsAuth] = useState(() => isTokenValid());
     const [accountId, setAccountId] = useState<string | null>(getAccount);
-    const showShell = isAuth && !!accountId && location.pathname !== '/login' && location.pathname !== '/shutdown' && location.pathname !== '/updating' && location.pathname !== '/failure';
+    const accountToken = getAccount();
+    const showShell = isAuth && !!accountId && !!accountToken && location.pathname !== '/login' && location.pathname !== '/shutdown' && location.pathname !== '/updating' && location.pathname !== '/failure';
     const [account, setAccount] = useState<any>(null);
     const [searchParams, setSearchParams] = useSearchParams();
     const isMobile = useIsMobile();
@@ -275,14 +282,10 @@ function AppShell() {
         resolveActiveTabFromPath(location.pathname)
     );
 
-    const checkUpdates = async (force = false) => {
-        try {
-            const res = await api(`/update/check${force ? '?force=true' : ''}`) as any;
-            if (res?.update_available) setUpdateAvailable(true);
-            else setUpdateAvailable(false);
-        } catch (e) {
-            console.error("Update check failed", e);
-        }
+    const checkUpdates = async () => {
+        const result = await api('/update/check?force=true') as { error?: string; update_available?: boolean };
+        if (result.error) throw new Error(result.error);
+        setUpdateAvailable(!!result.update_available);
     };
 
     const [navHistory, setNavHistory] = useState<string[]>([location.pathname]);
@@ -423,9 +426,11 @@ function AppShell() {
 
     return (
         <>
-            {showShell ? (
-                <NotificationsProvider>
+            {showShell && accountToken ? (
+                <NotificationsProvider accountToken={accountToken}>
+                    {/* @devonly.start */}
                     <DeveloperContext />
+                    {/* @devonly.end */}
                     <div className="dashboard" data-component="Dashboard">
                         {!isMobile && (
                             <Header
@@ -439,6 +444,7 @@ function AppShell() {
                             />
                         )}
                         <div className="dashboard-hor">
+                            <ReleaseChangelogOnLaunch />
                             {isMobile && (
                                 <>
                                 <BottomNav
@@ -476,7 +482,7 @@ function AppShell() {
                                 ) : (
                                     <Routes>
                                         <Route path="/" element={<Dashboard />} />
-                                        <Route path="/settings/*" element={<Settings account={account} updateAvailable={updateAvailable} onRefreshCheck={() => checkUpdates(true)} pluginsInteractionRequired={pluginActionRequiredCount} />} />
+                                        <Route path="/settings/*" element={<Settings account={account} updateAvailable={updateAvailable} onRefreshCheck={checkUpdates} pluginsInteractionRequired={pluginActionRequiredCount} />} />
                                         <Route path='/notifications' element={<MobileNotifications />} />
                                         <Route path="/dashboard" element={<Dashboard />} />
                                         {getRoutes().map(({ path, component: Component }) => (
@@ -504,7 +510,14 @@ function AppShell() {
                     <Route path="/" element={
                         !isTokenValid()
                             ? <Navigate to="/login" />
-                            : <AccountSelect onAccountSelected={setAccountId} />
+                            : <AccountSelect onAccountSelected={(id) => {
+                                if (pluginsLoadPromise) {
+                                    // The previous account’s plugins are still loaded.
+                                    window.location.reload();
+                                } else {
+                                    setAccountId(id);
+                                }
+                            }} />
                     } />
                     <Route path="*" element={<Navigate to="/login" />} />
                 </Routes>

@@ -166,6 +166,19 @@
     "notifications.title": "Notifikashunz",
     "notifications.empty": "Iz a lil empty heer... *sits in box*",
     "notifications.delete": "Delet",
+    "notifications.read_all": "Mark all az red",
+    "notifications.clear_all": "Delet all",
+    "notifications.clear_all_confirm": "Delet all ur notifikashunz?",
+    "notifications.open_link": "Open teh link",
+    "notifications.show_older": "Show older notifikashunz",
+    "changelog.title": "Wut iz noo?",
+    "changelog.github": "See dis relees on GitHub",
+    "changelog.current": "See current changelog",
+    "settings.about.version.title": "Installed vershunz",
+    "settings.about.update.status_unknown": "Cant see update status",
+    "settings.about.update.confirm": "Server gonna restart to install teh update. Go on?",
+    "settings.about.update.failed": "Update request faild. Try agen.",
+    "settings.about.github_unavailable": "Coudnt load details from GitHub.",
 
     // --- End notifications translations
 
@@ -177,6 +190,10 @@
     "login.button": "Login",
 
     "login.password.popup.title": "Gib Paswurd",
+    "login.pin.popup.title": "Gib Ur PIN 2 Unlock Dis Profile",
+    "login.pin.popup.text": "Dis profile iz lockd.",
+    "login.error.failed": "Couldn’t log in. Try agen.",
+    "login.pin.error.invalid": "Rong PIN. Try agen.",
     "login.password.popup.text": "Tipe ur akkownt paswurd 2 continue, kthx.",
     "login.password.popup.placeholder": "Paswurd",
     "login.password.popup.button": "Log In Plz",
@@ -251,6 +268,26 @@
     "settings.profile.logins.this_device": "Dis devies",
     
     "settings.profile.security": "Keepin Ur Stuffz Safe",
+    "settings.profile.pin": "PIN",
+    "settings.profile.pin.text": "Use a PIN 2 lock ur profile.",
+    "settings.profile.pin.change": "Chanj PIN",
+    "settings.profile.pin.set": "Set PIN",
+    "settings.profile.pin.title.current": "Gib Ur Currunt PIN",
+    "settings.profile.pin.title.new": "Gib Ur New PIN",
+    "settings.profile.pin.title.confirm": "Confurm Ur New PIN",
+    "settings.profile.pin.text.current": "Gib ur currunt PIN 2 keep goin.",
+    "settings.profile.pin.text.new": "Pick how many digitz, then gib ur new PIN.",
+    "settings.profile.pin.text.confirm": "Gib ur new PIN agen 2 save it.",
+    "settings.profile.pin.length": "PIN length",
+    "settings.profile.pin.digits": "{{length}} digitz",
+    "settings.profile.pin.error.confirm": "PINz no match. Try agen.",
+    "settings.profile.pin.toast.changed": "PIN changd! Sign in agen wif ur new PIN.",
+    "settings.profile.pin.toast.set": "PIN set! Sign in agen wif ur new PIN.",
+    "settings.profile.pin.remove": "Remoov PIN",
+    "settings.profile.pin.remove.text": "Gib ur currunt PIN, then pick Remoov PIN. Ur profile wont ask fur a PIN after dat.",
+    "settings.profile.pin.remove.requires_2fa_disabled": "Turn off two-faktor auth afore u remoov ur PIN.",
+    "settings.profile.pin.toast.removed": "PIN remoovd! Pick ur profile 2 sign in agen.",
+
     "settings.profile.password": "Seekrit Wurd",
     "settings.profile.password.text": "Settin a seekrit wurd can helps u stop bad kittehs frm gettin in ur account, kthx.",
 
@@ -258,6 +295,7 @@
     "settings.profile.password.set": "Set Seekrit Wurd",
 
     "settings.profile.password.popup.title.change": "Chanj Ur Paswurd",
+    "settings.profile.password.popup.title.current": "Gib Ur Currunt Paswurd",
     "settings.profile.password.popup.title.set": "Set Ur Paswurd",
 
     "settings.profile.password.popup.submit.set": "Set Paswurd Plz",
@@ -520,5 +558,8 @@
 
     // --- Start Info Bar translations
     "info-bar.nothing-playing": "Nothing currently playing",
+    "info-bar.now-playing": "Playin Now",
+    "player.actions": "Track Akshuns",
+    "player.current-song": "Currunt Song",
     // --- End Info Bar translations
 }

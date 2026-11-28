@@ -9,6 +9,73 @@
     color: var(--clr-text-a0);
 }
 
+.mobile-notifications-heading,
+.desktop-notifications-popup-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+
+.notification-list-actions {
+    display: flex;
+    flex-shrink: 0;
+    gap: 4px;
+}
+
+.notification-list-actions button {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--clr-text-a30);
+    cursor: pointer;
+}
+
+.notification-list-actions button:hover:not(:disabled),
+.notification-list-actions button:focus-visible {
+    background: var(--clr-popup-a10);
+    color: var(--clr-text-a0);
+}
+
+.notification-list-actions button:disabled {
+    opacity: .4;
+    cursor: default;
+}
+
+.mobile-notifications-heading .notification-list-actions button {
+    width: 44px;
+    height: 44px;
+}
+
+.mobile-notification-title.notification-title-button,
+.desktop-notification-title.notification-title-button {
+    align-self: flex-start;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+}
+
+.notification-detail {
+    padding: 8px 6px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
+.notification-show-older {
+    display: block;
+    margin: 8px auto;
+}
+
 .mobile-notifications-list {
     display: flex;
     flex-direction: column;
@@ -33,16 +100,11 @@
     width: 100%;
     border-radius: 8px;
     overflow: hidden;
-    max-height: 300px;
-    opacity: 1;
-    transform: scale(1);
-    transition: max-height 0.35s ease, opacity 0.35s ease, transform 0.35s ease;
+    transition: opacity 150ms ease-out;
 }
 
-.mobile-notification-collapsing {
-    max-height: 0 !important;
+.mobile-notification-swipe-wrapper:has(> [data-dismissing]) {
     opacity: 0;
-    transform: scale(0.95);
 }
 
 .mobile-notification-delete-bg {
@@ -58,11 +120,6 @@
     height: calc(100% - 2px);
     border-top-right-radius: 8px;
     border-bottom-right-radius: 8px;
-    transition: width 0.35s ease;
-}
-
-.mobile-notification-collapsing .mobile-notification-delete-bg {
-    width: 0;
 }
 
 .mobile-notification-delete-icon {
@@ -83,7 +140,25 @@
     color: var(--clr-text-a0);
     align-items: center;
     position: relative;
-    transition: background-color 0.2s ease-in-out, transform 0.2s ease-in-out;
+    touch-action: pan-y;
+    transform: translate3d(var(--notification-swipe-x, 0px), 0, 0);
+    transition: transform 150ms ease-out;
+}
+
+.mobile-notification-item[data-swiping] {
+    transition: none;
+}
+
+.mobile-notification-item[data-dismissing] {
+    transform: translate3d(-100%, 0, 0);
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mobile-notification-swipe-wrapper,
+    .mobile-notification-item {
+        transition: none;
+    }
 }
 
 .mobile-notification-clickable {
@@ -93,6 +168,8 @@
 .mobile-notification-content {
     display: flex;
     flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .mobile-notification-title {
@@ -104,6 +181,10 @@
 .mobile-notification-text {
     color: var(--clr-text-a30);
     font-size: 14px;
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
 }
 
 .mobile-notification-external {
@@ -126,16 +207,6 @@
     border: 1px solid var(--clr-popup-a30);
     overflow: visible;
     color: var(--clr-text-a0);
-}
-
-.mobile-notification-highlight {
-    color: var(--clr-primary-a0);
-    font-weight: 600;
-}
-
-.mobile-notification-link {
-    color: var(--clr-primary-a20);
-    text-decoration: underline;
 }
 
 .mobile-notification-unread {
@@ -282,6 +353,9 @@
     align-items: center;
     justify-content: center;
     padding: 4px;
+    border: 0;
+    background: transparent;
+    color: var(--clr-text-a30);
     border-radius: 6px;
     transition: background-color 0.15s ease;
 }
@@ -307,7 +381,7 @@
     position: absolute;
     top: calc(100% + 8px);
     right: 0;
-    width: 320px;
+    width: min(400px, calc(100vw - 24px));
     height: 360px;
     max-height: 360px;
     display: flex;
@@ -326,8 +400,14 @@
     to { opacity: 1; transform: translateY(0)   scale(1); }
 }
 
+@media (prefers-reduced-motion: reduce) {
+    .desktop-notifications-popup {
+        animation: none;
+    }
+}
+
 .desktop-notifications-popup-header {
-    padding: 10px 14px 8px;
+    padding: 4px 8px 4px 14px;
     font-size: 12px;
     font-weight: 600;
     color: var(--clr-text-a30);
@@ -399,9 +479,10 @@
     font-size: 14px;
     color: var(--clr-text-a30);
     display: -webkit-box;
-    -webkit-line-clamp: 2;
+    -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
+    overflow-wrap: anywhere;
 }
 
 .desktop-notif-highlight {

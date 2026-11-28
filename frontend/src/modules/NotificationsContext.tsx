@@ -4,8 +4,8 @@ import { NotificationToastManager } from '../NotificationToast';
 
 const NotificationsContext = createContext<UseNotificationsResult | null>(null);
 
-export function NotificationsProvider({ children }: { children: ReactNode }) {
-    const value = useNotifications();
+export function NotificationsProvider({ accountToken, children }: { accountToken: string; children: ReactNode }) {
+    const value = useNotifications(accountToken);
     return (
         <NotificationsContext.Provider value={value}>
             {children}

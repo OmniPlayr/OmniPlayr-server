@@ -8,13 +8,15 @@ import io
 import base64
 from api.helpers.config import get_config
 import json
+import re
+from api.helpers.notifications import notify_once_sync
 
 def list_accounts():
     """Return all accounts with password state and masked sensitive fields."""
     log("Listing all accounts", "debug", "account")
     with get_conn() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT id, name, nickname, role, avatar_b64, created_at, about, password, two_factor_enabled FROM accounts ORDER BY id")
+            cur.execute("SELECT id, name, nickname, role, avatar_b64, created_at, about, password, pin_length, two_factor_enabled FROM accounts ORDER BY id")
             rows = cur.fetchall()
             for row in rows:
                 row["password_protected"] = bool(row["password"])
@@ -28,7 +30,7 @@ def list_account_summaries():
     log("Listing account summaries", "debug", "account")
     with get_conn() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT id, name FROM accounts ORDER BY id")
+            cur.execute("SELECT id, name, pin_length FROM accounts ORDER BY id")
             rows = cur.fetchall()
             log(f"Found {len(rows)} account summary row(s)", "debug", "account")
             return rows
@@ -38,7 +40,7 @@ def get_account_summary(account_id: int):
     """Return identity fields without loading profile images or account tokens."""
     with get_conn() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT id, name FROM accounts WHERE id = %s", (account_id,))
+            cur.execute("SELECT id, name, pin_length FROM accounts WHERE id = %s", (account_id,))
             return cur.fetchone()
 
 
@@ -48,7 +50,7 @@ def get_account(account_id: int):
     with get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT id, name, nickname, role, avatar_b64, created_at, about, password, two_factor_enabled FROM accounts WHERE id = %s",
+                "SELECT id, name, nickname, role, avatar_b64, created_at, about, password, pin_length, two_factor_enabled FROM accounts WHERE id = %s",
                 (account_id,),
             )
             row = cur.fetchone()
@@ -87,7 +89,7 @@ def create_account(name: str, role: str, avatar_b64: str | None):
                 """
                 INSERT INTO accounts (name, role, avatar_b64)
                 VALUES (%s, %s, %s)
-                RETURNING id, name, role, avatar_b64, created_at
+                RETURNING id, name, role, avatar_b64, created_at, pin_length
                 """,
                 (name, role, avatar_b64),
             )
@@ -97,12 +99,41 @@ def create_account(name: str, role: str, avatar_b64: str | None):
     return row
 
 
-def update_account(account_id: int, name: str | None, role: str | None, avatar_b64: str | None, nickname: str | None = None, about: str | None = None, password: str | None = None, old_password: str | None = None):
-    """Update account profile fields, role, avatar, or password."""
+def update_account(
+    account_id: int,
+    name: str | None,
+    role: str | None,
+    avatar_b64: str | None,
+    nickname: str | None = None,
+    about: str | None = None,
+    password: str | None = None,
+    old_password: str | None = None,
+    pin_length: int | None = None,
+):
+    """Update account profile fields, role, avatar, or PIN."""
     remove_password = password == ""
-    hashed_password = password_hash(password) if password else None
+    new_pin_length = None
+
+    if password is not None and not remove_password:
+        if not isinstance(password, str) or re.fullmatch(r"(?:[0-9]{4}|[0-9]{6})", password) is None:
+            log(f"Rejected invalid PIN for account id={account_id}", "warn", "account")
+            return None
+
+        new_pin_length = len(password)
+        if pin_length is not None:
+            try:
+                requested_pin_length = int(pin_length)
+            except (TypeError, ValueError):
+                log(f"Rejected invalid PIN length for account id={account_id}", "warn", "account")
+                return None
+
+            if requested_pin_length not in (4, 6) or requested_pin_length != new_pin_length:
+                log(f"Rejected mismatched PIN length for account id={account_id}", "warn", "account")
+                return None
+
+    hashed_password = password_hash(password) if password and not remove_password else None
     log(f"Updating account id={account_id} name={name!r} nickname={nickname!r} about={about!r} role={role!r} has_avatar={avatar_b64 is not None} has_password={hashed_password is not None} remove_password={remove_password}", "debug", "account")
-    
+
     with get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT password FROM accounts WHERE id = %s", (account_id,))
@@ -110,19 +141,15 @@ def update_account(account_id: int, name: str | None, role: str | None, avatar_b
             if row is None:
                 log(f"Account id={account_id} not found", "debug", "account")
                 return None
-            
-            if password is not None and old_password is None:
-                if not row["password"]:
-                    log(f"Account id={account_id} has no old password", "debug", "account")
-                    pass
-                else:
-                    log(f"Updating account id={account_id} requires old password", "debug", "account")
-                    return None
-            
-            if old_password is not None and password is not None:
-                if not row["password"]:
-                    log(f"Account id={account_id} has no old password", "debug", "account")
-                    pass
+
+            if remove_password and not row["password"]:
+                return None
+
+            if password is not None and old_password is None and row["password"]:
+                log(f"Updating account id={account_id} requires old password", "debug", "account")
+                return None
+
+            if old_password is not None and password is not None and row["password"]:
                 if not password_check(old_password, row["password"]):
                     log(f"Account id={account_id} old password incorrect", "debug", "account")
                     return None
@@ -147,18 +174,25 @@ def update_account(account_id: int, name: str | None, role: str | None, avatar_b
     if hashed_password is not None:
         fields.append("password = %s")
         values.append(hashed_password)
+        fields.append("pin_length = %s")
+        values.append(new_pin_length)
     elif remove_password:
         fields.append("password = NULL")
+        fields.append("pin_length = NULL")
     if not fields:
         log(f"No fields to update for account id={account_id}, returning current data", "debug", "account")
         return get_account(account_id)
     log(f"Applying {len(fields)} field update(s) to account id={account_id}: {[f.split(' =')[0] for f in fields]}", "debug", "account")
     values.append(account_id)
+    where = "id = %s"
+    if remove_password:
+        where += " AND password = %s AND two_factor_enabled IS NOT TRUE"
+        values.append(row["password"])
     with get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                f"UPDATE accounts SET {', '.join(fields)} WHERE id = %s "
-                "RETURNING id, name, nickname, about, role, avatar_b64, created_at",
+                f"UPDATE accounts SET {', '.join(fields)} WHERE {where} "
+                "RETURNING id, name, nickname, about, role, avatar_b64, created_at, pin_length",
                 values,
             )
             row = cur.fetchone()
@@ -215,21 +249,47 @@ def delete_account(account_id: int, force: bool = False) -> bool:
     return deleted is not None
 
 
-# This checks if the user has a password set and if the password is correct
 def verify_account_password(account_id: int, password: str) -> str:
-    """Return the password verification status for an account."""
-    log(f"Verifying account password for account id={account_id}", "debug", "account")
+    """Verify a legacy password or a configured 4- or 6-digit PIN."""
+    log(f"Verifying account credential for account id={account_id}", "debug", "account")
     with get_conn() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT password FROM accounts WHERE id = %s", (account_id,))
+            cur.execute("SELECT password, pin_length FROM accounts WHERE id = %s", (account_id,))
             row = cur.fetchone()
-            if row is None:
-                log(f"Account id={account_id} not found", "debug", "account")
-                return "not_found"
-            if not row["password"]:
-                log(f"Account id={account_id} has no password", "debug", "account")
-                return "no_password"
-            return "match" if password_check(password, row["password"]) else "no_match"
+
+    if row is None:
+        log(f"Account id={account_id} not found", "debug", "account")
+        return "not_found"
+    if not row["password"]:
+        log(f"Account id={account_id} has no password", "debug", "account")
+        return "no_password"
+
+    pin_length = row["pin_length"]
+    is_legacy_password = pin_length is None
+
+    if not is_legacy_password:
+        if pin_length not in (4, 6):
+            log(f"Account id={account_id} has an invalid stored PIN length", "error", "account")
+            return "no_match"
+        if not isinstance(password, str) or re.fullmatch(rf"[0-9]{{{pin_length}}}", password) is None:
+            return "no_match"
+
+    if not password_check(password, row["password"]):
+        return "no_match"
+
+    if is_legacy_password:
+        try:
+            notify_once_sync(
+                account_id,
+                "legacy_password_pin_migration",
+                "KeyRound",
+                "Update your password to a PIN",
+                "Your account still uses an old password. Please update it to a 4- or 6-digit PIN. New sign-ins will use your PIN instead of your old password.",
+            )
+        except Exception as exc:
+            log(f"Legacy password notification failed for account id={account_id}: {type(exc).__name__}", "warn", "account")
+
+    return "match"
 
 def create_account_token(account_id: int, password_protected: bool = False, user_agent: str | None = None, ip_address: str | None = None):
     """Create a persistent account token for an account."""
@@ -332,7 +392,6 @@ def delete_account_token(account_id: int, token: str):
     log(f"Revoked token deleted for account id={account_id}", "debug", "account")
     return True
 
-# This creates the 2FA Secret and QR code, and returns it
 def create_2fa_setup(account_id: int):
     """Create a two-factor authentication secret, QR code, and backup codes."""
     log(f"Creating 2FA setup for account id={account_id}", "debug", "account")
@@ -398,9 +457,8 @@ def create_2fa_setup(account_id: int):
                 "backup_codes": backup_codes
             }
 
-# This is to check if the 2FA code is valid, if it is and 2FA is not enabled, it will enable 2FA
 def verify_2fa_code(account_id: int, code: str, allow_enabled_bypass: bool = False, backup_code: str | None = None):
-    """Verify a two-factor authentication code or backup code for an account."""
+    """Verify a code and enable 2FA on the first successful authenticator check."""
     log(f"Verifying 2FA code for account id={account_id}", "debug", "account")
     with get_conn() as conn:
         with conn.cursor() as cur:
@@ -430,18 +488,21 @@ def verify_2fa_code(account_id: int, code: str, allow_enabled_bypass: bool = Fal
 
             if totp.verify(code, valid_window=1):
                 log(f"2FA code verified for account id={account_id}", "debug", "account")
-                cur.execute(
-                    "UPDATE accounts SET two_factor_enabled = true WHERE id = %s AND two_factor_enabled = false",
-                    (account_id,)
-                )
-                conn.commit()
-                log(f"2FA enabled for account id={account_id}", "debug", "account")
+                if not account["two_factor_enabled"]:
+                    cur.execute(
+                        "UPDATE accounts SET two_factor_enabled = true "
+                        "WHERE id = %s AND password IS NOT NULL AND two_factor_secret = %s",
+                        (account_id, account["two_factor_secret"]),
+                    )
+                    if cur.rowcount == 0:
+                        return "failed"
+                    conn.commit()
+                    log(f"2FA enabled for account id={account_id}", "debug", "account")
                 return "success"
 
             log(f"2FA code verification failed for account id={account_id}", "warn", "account")
             return "failed"
 
-# This deletes 2fa for an account if its enabled
 def delete_2fa(account_id: int, code: str):
     """Disable two-factor authentication for an account after code verification."""
     log(f"Deleting 2FA for account id={account_id}", "debug", "account")
@@ -471,7 +532,6 @@ def delete_2fa(account_id: int, code: str):
             log(f"2FA code verification failed for account id={account_id}", "warn", "account")
             return "failed"
 
-# This makes backup codes for the 2fa
 def create_backup_codes(account_id: int):
     """Create and store backup codes for account two-factor authentication."""
     log(f"Creating backup codes for account id={account_id}", "debug", "account")
@@ -491,7 +551,6 @@ def create_backup_codes(account_id: int):
             conn.commit()
     return codes
 
-# This deletes the backup codes for the 2fa
 def delete_backup_codes(account_id: int):
     """Delete all backup codes for an account."""
     with get_conn() as conn:
@@ -504,7 +563,6 @@ def delete_backup_codes(account_id: int):
 
             return True
 
-# This verifies the backup codes for the 2fa
 def verify_backup_code(account_id: int, code: str):
     """Verify and consume a two-factor authentication backup code."""
     log(f"Verifying backup code for account id={account_id}", "debug", "account")
@@ -523,7 +581,6 @@ def verify_backup_code(account_id: int, code: str):
             conn.commit()
             return result is not None
 
-# This checks if the user has backup codes
 def has_backup_codes(account_id: int):
     """Return whether an account has any backup codes available."""
     with get_conn() as conn:

@@ -8,6 +8,7 @@ on:
     paths:
       - 'backend/config.json'
       - 'frontend/src/config/version.toml'
+      - 'frontend/src/CHANGELOG.md'
       - 'docker-compose.yml'
   workflow_dispatch:
     inputs:
@@ -89,16 +90,20 @@ jobs:
           TAG="${{ steps.release.outputs.TAG_NAME }}"
           TITLE="${{ steps.release.outputs.RELEASE_NAME }}"
           NOTES="Important-file manifest for ${{ steps.branch.outputs.name }} at $(git rev-parse HEAD). Combined SHA256: ${{ steps.release.outputs.MANIFEST_SHA256 }}"
+          NOTES_ARGS=(--notes "$NOTES")
+          if [ "${{ steps.release.outputs.PRERELEASE }}" = "false" ] && [ -s .github/release-output/release-notes.md ]; then
+            NOTES_ARGS=(--notes-file .github/release-output/release-notes.md)
+          fi
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --latest=false
+            gh release edit "$TAG" --title "$TITLE" "${NOTES_ARGS[@]}" --latest=false
             if [ "${{ steps.release.outputs.PRERELEASE }}" = "true" ]; then
               gh release edit "$TAG" --prerelease
             else
               gh release edit "$TAG" --prerelease=false
             fi
           else
-            ARGS=("--title" "$TITLE" "--notes" "$NOTES" "--latest=false")
+            ARGS=("--title" "$TITLE" "${NOTES_ARGS[@]}" "--latest=false")
             if [ "${{ steps.release.outputs.PRERELEASE }}" = "true" ]; then
               ARGS+=("--prerelease")
             fi

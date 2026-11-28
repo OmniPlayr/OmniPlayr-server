@@ -8,6 +8,7 @@ const isForce = process.argv.includes('--force');
 
 const lineCommentPrefixes = ['//', '#', '--', ';'];
 const blockCommentPairs = [
+  { start: '{/*', end: '*/}' },
   { start: '/*', end: '*/' },
   { start: '<!--', end: '-->' },
 ];

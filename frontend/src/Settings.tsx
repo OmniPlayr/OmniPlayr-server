@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 
 import './styles/Settings.css';
-import { useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import Theme from "./settings/Theme";
 import Fonts from "./settings/Fonts";
 import About from "./settings/About";
@@ -199,6 +199,11 @@ function Settings({ account, updateAvailable, onRefreshCheck, pluginsInteraction
 
     const root = rootTabs.find(t => t.id === currentSection);
     const currentSub = currentSubTabs.find(t => t.id === stack[1]);
+    const canOpenRoot = !root || isVisible(root);
+    const canOpenSub = !currentSub || isVisible(currentSub);
+
+    if (account && !canOpenRoot) return <Navigate to="/settings" replace />;
+    if (account && !canOpenSub) return <Navigate to={`/settings/${currentSection}`} replace />;
 
     const title =
         stack.length === 0
@@ -223,7 +228,7 @@ function Settings({ account, updateAvailable, onRefreshCheck, pluginsInteraction
         navigate(`/settings/${currentSection}/${id}`);
     };
 
-    const ActiveComponent =
+    const renderActiveComponent =
         stack.length >= 2
             ? currentSub?.component
             : stack.length === 1 && !hasSubTabs(currentSection)
@@ -268,7 +273,7 @@ function Settings({ account, updateAvailable, onRefreshCheck, pluginsInteraction
                 </div>
             )}
 
-            {stack.length === 1 && hasSubTabs(currentSection) && (
+            {canOpenRoot && stack.length === 1 && hasSubTabs(currentSection) && (
                 <>
                     <button className="settings-back" onClick={goBack} data-type="secondary">
                         <ArrowLeft size={16} /> {t("common.back")}
@@ -299,13 +304,13 @@ function Settings({ account, updateAvailable, onRefreshCheck, pluginsInteraction
                 </>
             )}
 
-            {ActiveComponent && (
+            {account && renderActiveComponent && (
                 <div className="settings-content">
                     <button className="settings-back" onClick={goBack} data-type="secondary">
                         <ArrowLeft size={16} /> {t("common.back")}
                     </button>
 
-                    <ActiveComponent />
+                    {renderActiveComponent()}
                 </div>
             )}
         </div>

@@ -1,0 +1,110 @@
+.op-popup[data-id="release-changelog"] .op-popup-content {
+    max-width: 740px;
+}
+
+.op-popup[data-id="release-changelog"] .op-popup-body {
+    padding: 0;
+}
+
+.release-changelog {
+    padding: clamp(18px, 5vw, 36px);
+    line-height: 1.6;
+    color: var(--clr-text-a30);
+}
+
+.release-changelog .release-changelog-version {
+    color: var(--clr-primary-a20);
+    font-size: .875rem;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+}
+
+.release-changelog h2,
+.release-changelog h3 {
+    color: var(--clr-text-a0);
+    line-height: 1.18;
+    text-wrap: balance;
+}
+
+.release-changelog h2 {
+    font-size: clamp(1.85rem, 6vw, 2.9rem);
+    letter-spacing: -.035em;
+    margin: 5px 0 14px;
+}
+
+.release-changelog h3 {
+    font-size: 1.28rem;
+    margin: 0 0 10px;
+}
+
+.release-changelog p {
+    margin: 0;
+}
+
+.release-changelog p + p {
+    margin-top: 10px;
+}
+
+.release-changelog img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 12px;
+}
+
+.release-changelog-cover {
+    aspect-ratio: 720 / 272;
+    margin-top: 22px;
+}
+
+.release-changelog-section {
+    display: flow-root;
+    margin-top: 24px;
+    padding-top: 24px;
+    border-top: 1px solid var(--clr-popup-a20);
+}
+
+.release-changelog-section img {
+    float: right;
+    width: 28%;
+    aspect-ratio: 264 / 168;
+    margin: 0 0 12px 24px;
+}
+
+.release-changelog ul {
+    margin: 10px 0 0;
+    padding-inline-start: 22px;
+}
+
+.release-changelog li + li {
+    margin-top: 6px;
+}
+
+.release-changelog-link {
+    display: inline-block;
+    margin-top: 24px;
+    color: var(--clr-primary-a20);
+    text-underline-offset: 3px;
+}
+
+@media (max-width: 480px) {
+    .release-changelog-section img {
+        float: none;
+        width: min(100%, 190px);
+        margin: 0 0 12px;
+    }
+}
+
+.op-popup.mobile-fullscreen[data-id="release-changelog"] .op-popup-content {
+    height: 100dvh;
+    max-width: 100%;
+    max-height: 100dvh;
+}
+
+.op-popup.mobile-fullscreen[data-id="release-changelog"] .op-popup-header {
+    padding-top: max(10px, env(safe-area-inset-top));
+}
+
+.op-popup.mobile-fullscreen[data-id="release-changelog"] .op-popup-footer {
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+}

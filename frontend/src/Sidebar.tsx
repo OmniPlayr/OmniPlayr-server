@@ -4,7 +4,8 @@ import { Settings, House, ChevronDown, ArrowRightToLine, X, Command } from 'luci
 import { isDev } from './modules/dev';
 import api from './modules/api';
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { storeAccount } from './modules/account';
+import { storeAccount, type AccountSummary } from './modules/account';
+import PinPopup from './modules/PinPopup';
 import { usePlugins } from './modules/usePlugins';
 import { getTabs, onPluginsLoaded, type PluginTab } from './modules/plugins';
 import { createPopup } from './modules/PopupContext';
@@ -13,7 +14,7 @@ import { makeToast } from '@wokki20/jspt';
 import { useTranslation } from 'react-i18next';
 
 async function loadAccounts() {
-    return await api("/accounts/") as any[];
+    return await api("/accounts/") as AccountSummary[];
 }
 
 function openAccountSelect() {
@@ -61,16 +62,15 @@ function showDevPopup() {
 }
 
 function Sidebar({ account, activeTabId, onTabChange, isOpen, onClose, settingsBadgeCount }: SidebarProps) {
-    const [accounts, setAccounts] = useState<any[]>([]);
+    const [accounts, setAccounts] = useState<AccountSummary[]>([]);
     const [accounts_loaded, setAccountsLoaded] = useState(false);
     const [tabs, setTabs] = useState<PluginTab[]>([]);
-    const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
-    const [password, setPassword] = useState('');
-    const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
-    const [openPasswordPopup, setPasswordPopup] = useState(false);
+    const [selectedAccount, setSelectedAccount] = useState<AccountSummary | null>(null);
+    const [verifiedCredential, setVerifiedCredential] = useState<string | null>(null);
     const [openTwoFaPopup, setTwoFaPopup] = useState(false);
     const [usingBackupCode, setUsingBackupCode] = useState(false);
     const [showShortcuts, setShowShortcuts] = useState(false);
+    const loginPending = useRef(false);
     const twoFaInputsRef = useRef<HTMLDivElement>(null);
     const twoFaCodeRef = useRef('');
     const backupCodeRef = useRef('');
@@ -141,16 +141,11 @@ function Sidebar({ account, activeTabId, onTabChange, isOpen, onClose, settingsB
         });
     }
 
-    function closePasswordPopup() {
-        setPasswordPopup(false);
-        setSelectedAccountId(null);
-        setPassword('');
-    }
-
-    function closeTwoFaPopup() {
+    function closeLoginPopup() {
+        if (loginPending.current) return;
+        setSelectedAccount(null);
         setTwoFaPopup(false);
-        setSelectedAccountId(null);
-        setPassword('');
+        setVerifiedCredential(null);
         setUsingBackupCode(false);
         twoFaCodeRef.current = '';
         backupCodeRef.current = '';
@@ -210,80 +205,91 @@ function Sidebar({ account, activeTabId, onTabChange, isOpen, onClose, settingsB
 
     function finishLogin(token: string) {
         storeAccount(token);
-        window.history.pushState({}, '', '/');
-        window.dispatchEvent(new Event('account-switched'));
+        // Plugins load once per page and may keep data from the previous account.
+        window.location.reload();
     }
 
-    async function loginWithPassword() {
-        if (twoFactorEnabled) {
-            try {
-                const response = await api('/accounts/verify_password', { user_id: selectedAccountId, password });
-                if (response === 'no_match') {
-                    showLoginError(t('login.error.wrong-password'));
-                    return;
-                }
-            } catch (err: any) {
-                const status = err?.status ?? err?.response?.status;
-                if (status === 401 || status === 403) {
-                    showLoginError(t('login.error.wrong-password'));
-                }
-                return;
-            }
+    async function loginWithCredential(credential: string): Promise<boolean> {
+        if (!selectedAccount || loginPending.current) return false;
 
-            setPasswordPopup(false);
-            setUsingBackupCode(false);
-            twoFaCodeRef.current = '';
-            backupCodeRef.current = '';
-            setTwoFaPopup(true);
-            return;
-        }
-
+        const credentials = { user_id: selectedAccount.id, password: credential };
+        loginPending.current = true;
         try {
-            const data = await api('/accounts/login', { user_id: selectedAccountId, password }) as any;
-            if (!data?.token) {
-                showLoginError(t('login.error.wrong-password'));
-                return;
+            if (selectedAccount.two_factor_enabled) {
+                const response = await api('/accounts/verify_password', credentials);
+                if (response !== 'match') return false;
+
+                setVerifiedCredential(credential);
+                setTwoFaPopup(true);
+                return true;
             }
+
+            const data = await api('/accounts/login', credentials) as { token?: string };
+            if (!data?.token) return false;
+
             finishLogin(data.token);
-            setPasswordPopup(false);
-            setPassword('');
+            return true;
         } catch (err: any) {
             const status = err?.status ?? err?.response?.status;
-            if (status === 401 || status === 403) {
-                showLoginError(t('login.error.wrong-password'));
+            if (status !== 401 && status !== 403) {
+                showLoginError(t('login.error.failed'));
             }
+            return false;
+        } finally {
+            loginPending.current = false;
         }
     }
 
     async function loginWithCode() {
+        if (!selectedAccount || loginPending.current) return;
+
+        loginPending.current = true;
         try {
             const data = await api('/accounts/login', {
-                user_id: selectedAccountId,
-                password,
+                user_id: selectedAccount.id,
+                password: verifiedCredential,
                 ...(usingBackupCode
                     ? { backup_code: backupCodeRef.current }
                     : { twofa_code: twoFaCodeRef.current })
-            }) as any;
+            }) as { token?: string };
             if (!data?.token) {
                 showLoginError(t('login.error.wrong-code'));
                 return;
             }
             finishLogin(data.token);
-            closeTwoFaPopup();
         } catch {
             showLoginError(t('login.error.wrong-code'));
+        } finally {
+            loginPending.current = false;
         }
     }
 
-    async function loginAccount(id: string, password_protected: boolean, two_factor_enabled: boolean) {
-        if (password_protected) {
-            setSelectedAccountId(id);
-            setTwoFactorEnabled(two_factor_enabled);
-            setPasswordPopup(true);
+    async function loginAccount(nextAccount: AccountSummary) {
+        if (selectedAccount || loginPending.current || nextAccount.id === account?.id) return;
+
+        if (nextAccount.password_protected || nextAccount.pin_length != null) {
+            setSelectedAccount(nextAccount);
             return;
         }
-        const tokenInfo = await api("/accounts/login", { user_id: id }) as any;
-        finishLogin(tokenInfo?.token);
+        if (nextAccount.two_factor_enabled) {
+            setSelectedAccount(nextAccount);
+            setTwoFaPopup(true);
+            return;
+        }
+
+        loginPending.current = true;
+        try {
+            const data = await api('/accounts/login', { user_id: nextAccount.id }) as { token?: string };
+            if (data?.token) {
+                finishLogin(data.token);
+            } else {
+                showLoginError(t('login.error.failed'));
+            }
+        } catch {
+            showLoginError(t('login.error.failed'));
+        } finally {
+            loginPending.current = false;
+        }
     }
 
     return (
@@ -373,8 +379,8 @@ function Sidebar({ account, activeTabId, onTabChange, isOpen, onClose, settingsB
                             <>
                                 <div className="user-switch-account" onClick={openAccountSelect}>
                                     <div className="account-select__dash">
-                                        {accounts.map((acc: any) => (
-                                            <div className="sidebar-user" data-id={acc.id} key={acc.id} onClick={() => loginAccount(acc.id, acc?.password_protected, acc?.two_factor_enabled)}>
+                                        {accounts.map((acc) => (
+                                            <div className="sidebar-user" data-id={acc.id} key={acc.id} onClick={() => loginAccount(acc)}>
                                                 <img draggable="false" className="user-avatar" src={acc.avatar_b64 || defaultPfp} alt={acc.name} />
                                                 <div className="user-info">
                                                     <p className="user-nickname">{acc.nickname || acc.name}</p>
@@ -390,31 +396,12 @@ function Sidebar({ account, activeTabId, onTabChange, isOpen, onClose, settingsB
                     </div>
                 </div>
             </div>
-            {openPasswordPopup && (
-                <div className="password-overlay">
-                    <div className="password-overlay-content">
-                        <div className="password-overlay-title">{t('login.password.popup.title')}</div>
-                        <div className="password-overlay-text">{t('login.password.popup.text')}</div>
-                        <div className="password-overlay-input-container">
-                            <input
-                                type="password"
-                                className="password-overlay-input"
-                                placeholder={t('login.password.popup.placeholder')}
-                                value={password}
-                                onChange={(e) => setPassword(e.target.value)}
-                                onKeyDown={(e) => e.key === 'Enter' && loginWithPassword()}
-                                autoFocus
-                                autoComplete='current-password'
-                                id="user-password"
-                                name="user-password"
-                            />
-                            <button className="password-overlay-button" onClick={loginWithPassword}>
-                                <ArrowRightToLine className="password-overlay-button-icon" />
-                            </button>
-                        </div>
-                    </div>
-                    <X className="password-overlay-close" onClick={closePasswordPopup} />
-                </div>
+            {selectedAccount && !openTwoFaPopup && (
+                <PinPopup
+                    pin_length={selectedAccount.pin_length ?? null}
+                    onEnter={loginWithCredential}
+                    onClose={closeLoginPopup}
+                />
             )}
             {openTwoFaPopup && (
                 <div className="check-2fa-overlay">
@@ -463,7 +450,7 @@ function Sidebar({ account, activeTabId, onTabChange, isOpen, onClose, settingsB
                             </>
                         )}
                     </div>
-                    <X className="check-2fa-overlay-close" onClick={closeTwoFaPopup} />
+                    <X className="check-2fa-overlay-close" onClick={closeLoginPopup} />
                 </div>
             )}
         </>

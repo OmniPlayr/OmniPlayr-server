@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { getConfig } from './config';
+import { getAccount } from './account';
 
 export type NotificationAction =
     | { type: 'external'; url: string }
@@ -24,11 +25,8 @@ export function toAction(action_type: string | null, action_url: string | null):
     return null;
 }
 
-function buildWsUrl(): string {
+function buildWsUrl(accountToken: string): string {
     const token = localStorage.getItem('access_token') ?? '';
-    const accountStoreName = getConfig<string>('accounts.accountStore', 'sessionStorage')!;
-    const accountStore = accountStoreName === 'localStorage' ? localStorage : sessionStorage;
-    const accountToken = accountStore.getItem('account_token') ?? '';
     const wsBase = (getConfig<string>('api.terminalUrl') ?? `ws://${location.hostname}:8224`).replace(/\/$/, '');
     return `${wsBase}/api/notifications/ws?token=${encodeURIComponent(token)}&account_token=${encodeURIComponent(accountToken)}`;
 }
@@ -37,22 +35,26 @@ export interface UseNotificationsResult {
     notifications: Notification[];
     unreadCount: number;
     unreadDisplay: string;
-    deleteNotification: (id: number) => void;
+    deleteNotification: (id: number) => boolean;
     markRead: (id: number) => void;
+    markAllRead: () => void;
+    clearAll: () => boolean;
     connected: boolean;
     toastQueue: Notification[];
     dismissToast: (id: number) => void;
     refreshNotifications: () => void;
 }
 
-export function useNotifications(): UseNotificationsResult {
+export function useNotifications(accountToken: string): UseNotificationsResult {
     const [notifications, setNotifications] = useState<Notification[]>([]);
     const [unreadCount, setUnreadCount] = useState(0);
     const [unreadDisplay, setUnreadDisplay] = useState('0');
+    const [loadedAccount, setLoadedAccount] = useState<string | null>(null);
     const [connected, setConnected] = useState(false);
     const [toastQueue, setToastQueue] = useState<Notification[]>([]);
     const [refreshKey, setRefreshKey] = useState(0);
     const wsRef = useRef<WebSocket | null>(null);
+    const toastAccount = useRef(accountToken);
 
     const applyUnread = (count: number, display: string) => {
         setUnreadCount(count);
@@ -66,7 +68,7 @@ export function useNotifications(): UseNotificationsResult {
 
         const connect = () => {
             if (cancelled) return;
-            ws = new WebSocket(buildWsUrl());
+            ws = new WebSocket(buildWsUrl(accountToken));
             wsRef.current = ws;
 
             ws.onopen = () => {
@@ -78,18 +80,26 @@ export function useNotifications(): UseNotificationsResult {
                 const msg = JSON.parse(e.data);
 
                 if (msg.type === 'init') {
+                    if (toastAccount.current !== accountToken) {
+                        toastAccount.current = accountToken;
+                        setToastQueue([]);
+                    }
                     setNotifications(msg.notifications ?? []);
                     applyUnread(msg.unread_count ?? 0, msg.unread_display ?? '0');
+                    setLoadedAccount(accountToken);
                 } else if (msg.type === 'notification') {
                     setNotifications(prev => [msg.data, ...prev]);
                     setToastQueue(prev => [...prev, msg.data]);
                     applyUnread(msg.unread_count ?? 0, msg.unread_display ?? '0');
-                } else if (msg.type === 'deleted') {
-                    setNotifications(prev => prev.filter(n => n.id !== msg.id));
+                } else if (msg.type === 'deleted' || msg.type === 'clear_all') {
+                    const ids = new Set<number>(msg.type === 'deleted' ? [msg.id] : msg.ids);
+                    setNotifications(prev => prev.filter(n => !ids.has(n.id)));
+                    setToastQueue(prev => prev.filter(n => !ids.has(n.id)));
                     applyUnread(msg.unread_count ?? 0, msg.unread_display ?? '0');
-                } else if (msg.type === 'read') {
+                } else if (msg.type === 'read' || msg.type === 'read_all') {
+                    const ids = new Set<number>(msg.type === 'read' ? [msg.id] : msg.ids);
                     setNotifications(prev =>
-                        prev.map(n => n.id === msg.id ? { ...n, read: true } : n)
+                        prev.map(n => !n.read && ids.has(n.id) ? { ...n, read: true } : n)
                     );
                     applyUnread(msg.unread_count ?? 0, msg.unread_display ?? '0');
                 } else if (msg.type === 'frontend_event') {
@@ -115,6 +125,7 @@ export function useNotifications(): UseNotificationsResult {
 
         return () => {
             cancelled = true;
+            wsRef.current = null;
             clearTimeout(reconnectTimeout);
             if (!ws) return;
 
@@ -127,16 +138,23 @@ export function useNotifications(): UseNotificationsResult {
                 ws.close();
             }
         };
-    }, [refreshKey]);
+    }, [accountToken, refreshKey]);
+
+    const sendAction = useCallback((action: string, id?: number) => {
+        const ws = wsRef.current;
+        if (getAccount() !== accountToken || ws?.readyState !== WebSocket.OPEN) return false;
+        ws.send(JSON.stringify({ action, id }));
+        return true;
+    }, [accountToken]);
 
     const deleteNotification = useCallback((id: number) => {
-        wsRef.current?.send(JSON.stringify({ action: 'delete', id }));
+        if (!sendAction('delete', id)) return false;
         setNotifications(prev => prev.filter(n => n.id !== id));
-    }, []);
-
-    const markRead = useCallback((id: number) => {
-        wsRef.current?.send(JSON.stringify({ action: 'read', id }));
-    }, []);
+        return true;
+    }, [sendAction]);
+    const markRead = useCallback((id: number) => sendAction('read', id), [sendAction]);
+    const markAllRead = useCallback(() => sendAction('read_all'), [sendAction]);
+    const clearAll = useCallback(() => sendAction('clear_all'), [sendAction]);
 
     const dismissToast = useCallback((id: number) => {
         setToastQueue(prev => prev.filter(n => n.id !== id));
@@ -146,5 +164,13 @@ export function useNotifications(): UseNotificationsResult {
         setRefreshKey(k => k + 1);
     }, []);
 
-    return { notifications, unreadCount, unreadDisplay, deleteNotification, markRead, connected, toastQueue, dismissToast, refreshNotifications };
+    const isCurrentAccount = loadedAccount === accountToken;
+    return {
+        notifications: isCurrentAccount ? notifications : [],
+        unreadCount: isCurrentAccount ? unreadCount : 0,
+        unreadDisplay: isCurrentAccount ? unreadDisplay : '0',
+        connected: isCurrentAccount && connected,
+        toastQueue: isCurrentAccount ? toastQueue : [],
+        deleteNotification, markRead, markAllRead, clearAll, dismissToast, refreshNotifications,
+    };
 }

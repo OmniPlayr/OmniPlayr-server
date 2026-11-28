@@ -166,6 +166,19 @@
     "notifications.title": "Notifications",
     "notifications.empty": "Its a little empty here...",
     "notifications.delete": "Delete",
+    "notifications.read_all": "Mark all as read",
+    "notifications.clear_all": "Clear all",
+    "notifications.clear_all_confirm": "Delete all notifications from your account?",
+    "notifications.open_link": "Open link",
+    "notifications.show_older": "Show older notifications",
+    "changelog.title": "What's new",
+    "changelog.github": "View this release on GitHub",
+    "changelog.current": "View current changelog",
+    "settings.about.version.title": "Installed versions",
+    "settings.about.update.status_unknown": "Update status unavailable",
+    "settings.about.update.confirm": "The server will restart to install the update. Continue?",
+    "settings.about.update.failed": "The update request failed. Please try again.",
+    "settings.about.github_unavailable": "Could not load details from GitHub.",
 
     // --- End notifications translations
 
@@ -176,10 +189,13 @@
     "login.subtitle": "Please enter the server password to continue",
     "login.button": "Login",
     
-    "login.password.popup.title": "Enter Password",
-    "login.password.popup.text": "Please enter your password to continue",
+    "login.password.popup.title": "Enter your password to unlock this profile.",
+    "login.password.popup.text": "Profile lock is currently enabled.",
     "login.password.popup.placeholder": "Password",
     "login.password.popup.button": "Log In",
+
+    "login.pin.popup.title": "Enter your PIN to unlock this profile.",
+    "login.pin.popup.text": "Profile lock is currently enabled.",
 
     "login.2fa.popup.title": "Enter Code",
     "login.2fa.popup.text": "Please enter the code from your authenticator app to continue",
@@ -189,7 +205,9 @@
     "login.2fa.popup.use-backup": "Use a Backup Code",
     
     "login.error.wrong-code": "The code you entered is incorrect.",
+    "login.error.failed": "Could not log in. Try again.",
     "login.error.wrong-password": "The password you entered is incorrect.",
+    "login.pin.error.invalid": "Incorrect PIN. Please try again.",
 
     // --- End login translations
 
@@ -251,6 +269,26 @@
     "settings.profile.logins.this_device": "This device",
 
     "settings.profile.security": "Security",
+    "settings.profile.pin": "PIN",
+    "settings.profile.pin.text": "Use a PIN to lock your profile.",
+    "settings.profile.pin.change": "Change PIN",
+    "settings.profile.pin.set": "Set PIN",
+    "settings.profile.pin.title.current": "Enter Current PIN",
+    "settings.profile.pin.title.new": "Enter New PIN",
+    "settings.profile.pin.title.confirm": "Confirm New PIN",
+    "settings.profile.pin.text.current": "Enter your current PIN to continue.",
+    "settings.profile.pin.text.new": "Choose a PIN length and enter your new PIN.",
+    "settings.profile.pin.text.confirm": "Enter your new PIN again to save it.",
+    "settings.profile.pin.length": "PIN length",
+    "settings.profile.pin.digits": "{{length}} digits",
+    "settings.profile.pin.error.confirm": "The PINs don’t match. Try again.",
+    "settings.profile.pin.toast.changed": "PIN changed. Sign in again with your new PIN.",
+    "settings.profile.pin.toast.set": "PIN set. Sign in again with your new PIN.",
+    "settings.profile.pin.remove": "Remove PIN",
+    "settings.profile.pin.remove.text": "Enter your current PIN, then select Remove PIN. Your profile will no longer require a PIN.",
+    "settings.profile.pin.remove.requires_2fa_disabled": "Turn off two-factor authentication before removing your PIN.",
+    "settings.profile.pin.toast.removed": "PIN removed. Select your profile to sign in again.",
+
     "settings.profile.password": "Password",
     "settings.profile.password.text": "Setting a password can help you prevent unauthorized access to your account.",
 
@@ -258,6 +296,7 @@
     "settings.profile.password.set": "Set Password",
 
     "settings.profile.password.popup.title.change": "Change Password",
+    "settings.profile.password.popup.title.current": "Enter Current Password",
     "settings.profile.password.popup.title.set": "Set Password",
 
     "settings.profile.password.popup.submit.set": "Set Password",
@@ -519,5 +558,8 @@
 
     // --- Start Info Bar translations
     "info-bar.nothing-playing": "Nothing currently playing",
+    "info-bar.now-playing": "Now Playing",
+    "player.actions": "Track actions",
+    "player.current-song": "Current Song",
     // --- End Info Bar translations
 }

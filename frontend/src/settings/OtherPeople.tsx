@@ -8,19 +8,8 @@ import { Tooltip } from "react-tooltip";
 import { useIsMobile } from "../main";
 import { createPopup, closePopup } from "../modules/PopupContext";
 
-let cachedProfiles: any = null;
-let fetchPromise: Promise<any> | null = null;
-
 async function loadAccount() {
     return await api("get_account", undefined, { account_id: "me" }) as any;
-}
-
-async function loadOtherPeople() {
-    if (!fetchPromise) {
-        fetchPromise = api("get_accounts");
-    }
-    cachedProfiles = await fetchPromise;
-    return cachedProfiles;
 }
 
 async function editRole(profile: any, role: string) {
@@ -29,7 +18,7 @@ async function editRole(profile: any, role: string) {
 
 function OtherPeople() {
     const { t } = useTranslation();
-    const [profiles, setProfiles] = useState<any>(cachedProfiles);
+    const [profiles, setProfiles] = useState<any>(null);
     const [viewType, setViewType] = useState('grid');
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedProfile, setSelectedProfile] = useState<any>(null);
@@ -92,8 +81,7 @@ function OtherPeople() {
     };
 
     useEffect(() => {
-        if (profiles) return;
-        loadOtherPeople().then(setProfiles);
+        api("get_accounts").then(setProfiles);
     }, []);
 
     useEffect(() => {

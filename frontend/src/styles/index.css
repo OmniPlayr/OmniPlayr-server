@@ -85,7 +85,7 @@ button[data-type="secondary"] {
     --border-hov: var(--clr-surface-a50);
 }
 
-/* Revert for JSPT, this is needed, because else it looks crazy weird */
+/* Let JSPT set its own box sizing. */
 *:not(.toast-container, .toast-container *, .popup-container, .popup-container *) {
     box-sizing: border-box;
 }
@@ -110,7 +110,7 @@ button[data-type="secondary"] {
     }
 }
 
-/* Custom stling for JSPT */
+/* JSPT theme overrides */
 .popup-container {
     background-color: rgba(0, 0, 0, 0.5);
 }
@@ -345,6 +345,32 @@ input.switch:checked::after {
     overflow-y: auto;
 }
 
+.op-popup-content--scrollable > div,
+.op-popup-content--scrollable > div > div,
+.op-popup-content--scrollable > div > div > div {
+    min-height: 0;
+    min-width: 0;
+}
+
+.op-popup-content--scrollable .op-popup-header,
+.op-popup-content--scrollable .op-popup-footer {
+    flex-shrink: 0;
+}
+
+.op-popup-content--scrollable .op-popup-body {
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+}
+
+.op-popup-content--scrollable .op-popup-title-content {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.op-popup-content--scrollable .op-popup-close-button {
+    flex-shrink: 0;
+}
+
 .op-popup-footer {
     padding: 10px;
     border-top: 1px solid var(--clr-popup-a30);
@@ -355,16 +381,23 @@ input.switch:checked::after {
     margin-top: auto;
 }
 
+button[data-type="danger"],
 .op-popup-button.danger {
     background-color: var(--clr-danger-a0);
     border: 1px solid var(--clr-danger-a10);
     color: var(--clr-text-light-a0);
 }
 
+button[data-type="danger"]:enabled:hover,
 .op-popup-button.danger:hover {
     background-color: var(--clr-danger-a10);
     border: 1px solid var(--clr-danger-a20);
     color: var(--clr-text-light-a0);
+}
+
+button[data-type="danger"]:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
 }
 
 .op-popup-button.danger-secondary {
@@ -384,6 +417,11 @@ input.switch:checked::after {
         bottom: 60px;
         z-index: 170 !important;
         overflow: hidden;
+    }
+
+    .op-popup-container--above-infobar {
+        bottom: 0;
+        z-index: 1000 !important;
     }
 
     .op-popup {

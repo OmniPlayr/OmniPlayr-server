@@ -1,4 +1,5 @@
 import { Component, createElement, type ComponentType, type ReactNode } from 'react';
+import type { TrackMetadata } from './player';
 
 export interface PluginConfig {
     id: string;
@@ -37,7 +38,27 @@ export interface Infobar {
     id: string;
     barId: string;
     view: ComponentType;
+    mobile?: 'partial' | 'full';
 }
+
+export interface PlayerActionContext {
+    surface: 'mobile-menu' | 'infobar-menu' | 'desktop-player';
+    songId: string | null;
+    sourceType: string | null;
+    metadata: TrackMetadata | null;
+}
+
+export interface PlayerAction {
+    id: string;
+    icon: ComponentType;
+    label: string | ((context: PlayerActionContext) => string);
+    action: (context: PlayerActionContext) => void | Promise<void>;
+    visible?: (context: PlayerActionContext) => boolean;
+    showInPlayer?: boolean | ((context: PlayerActionContext) => boolean);
+    active?: (context: PlayerActionContext) => boolean;
+}
+
+type RegisteredPlayerAction = PlayerAction & { pluginId: string };
 
 type Listener = (payload: any) => void;
 export type PluginErrorRecord = {
@@ -66,6 +87,7 @@ interface PluginSdkSharedState {
     tabRegistry: PluginTab[];
     infoBarRegistry: Infobar[];
     menuRegistry: PluginMenuItem[];
+    playerActions: Map<string, RegisteredPlayerAction>;
     eventBus: Map<string, Set<Listener>>;
     domHooks: Map<string, DOMHookEntry[]>;
     routeRegistry: PluginRoute[];
@@ -92,6 +114,7 @@ const createPluginSdkSharedState = (): PluginSdkSharedState => ({
     tabRegistry: [],
     infoBarRegistry: [],
     menuRegistry: [],
+    playerActions: new Map(),
     eventBus: new Map<string, Set<Listener>>(),
     domHooks: new Map<string, DOMHookEntry[]>(),
     routeRegistry: [],
@@ -111,6 +134,7 @@ const sharedState: PluginSdkSharedState =
     globalPluginSdk[PLUGIN_SDK_STATE_KEY] ??= createPluginSdkSharedState();
 
 sharedState.failedPlugins ??= new Set<string>();
+sharedState.playerActions ??= new Map();
 sharedState.pluginErrors ??= [];
 sharedState.pluginErrorListeners ??= new Set<PluginErrorListener>();
 sharedState.pluginLoadListeners = (sharedState.pluginLoadListeners as unknown[]).map(entry =>
@@ -334,6 +358,14 @@ function disablePlugin(pluginId: string, context: string, error: unknown) {
         if (menuRegistry[index].id === pluginId) menuRegistry.splice(index, 1);
     }
 
+    let removedPlayerActions = false;
+    for (const [key, action] of sharedState.playerActions) {
+        if (action.pluginId !== pluginId) continue;
+        sharedState.playerActions.delete(key);
+        removedPlayerActions = true;
+    }
+    if (removedPlayerActions) emit('player-actions:updated');
+
     for (let index = routeRegistry.length - 1; index >= 0; index -= 1) {
         if (routeRegistry[index].pluginId === pluginId) routeRegistry.splice(index, 1);
     }
@@ -518,6 +550,64 @@ export function registerPluginsMenuItem(
 
 export function getPluginsMenuItems(): PluginMenuItem[] {
     return [...menuRegistry];
+}
+
+export function registerPlayerAction(pluginId: string, action: PlayerAction): () => void {
+    if (!isPluginEnabled(pluginId)) return () => {};
+
+    const key = `${pluginId}:${action.id}`;
+    const entry = {
+        ...action,
+        pluginId,
+        icon: protectPluginComponent(pluginId, `player action icon (${action.id})`, action.icon),
+    };
+    sharedState.playerActions.set(key, entry);
+    emit('player-actions:updated');
+
+    return () => {
+        if (sharedState.playerActions.get(key) !== entry) return;
+        sharedState.playerActions.delete(key);
+        emit('player-actions:updated');
+    };
+}
+
+const builtInPlayerActionOrder = new Map([
+    ['lyrics@built-in:lyrics', 0],
+    ['queued@built-in:queue', 1],
+    ['devices@built-in:devices', 2],
+]);
+
+export function getPlayerActions(context: PlayerActionContext) {
+    return [...sharedState.playerActions].sort(([left], [right]) =>
+        (builtInPlayerActionOrder.get(left) ?? builtInPlayerActionOrder.size) -
+        (builtInPlayerActionOrder.get(right) ?? builtInPlayerActionOrder.size)
+    ).flatMap(([key, entry]) => {
+        if (!isPluginEnabled(entry.pluginId)) return [];
+        try {
+            if (entry.visible?.(context) === false) return [];
+            if (context.surface === 'desktop-player') {
+                const shouldShow = typeof entry.showInPlayer === 'function' ? entry.showInPlayer(context) : entry.showInPlayer;
+                if (!shouldShow) return [];
+            }
+            return [{
+                key,
+                icon: entry.icon,
+                label: typeof entry.label === 'function' ? entry.label(context) : entry.label,
+                active: entry.active?.(context),
+                run: async () => {
+                    if (!isPluginEnabled(entry.pluginId) || sharedState.playerActions.get(key) !== entry) return;
+                    try {
+                        await entry.action(context);
+                    } catch (error) {
+                        disablePlugin(entry.pluginId, `player action (${entry.id})`, error);
+                    }
+                },
+            }];
+        } catch (error) {
+            queueMicrotask(() => disablePlugin(entry.pluginId, `player action (${entry.id})`, error));
+            return [];
+        }
+    });
 }
 
 export function getTabs(): PluginTab[] {
@@ -1058,7 +1148,7 @@ function getPluginConfig(id: string): PluginConfig | undefined {
 
 export function registerInfobar(
     id: string,
-    infoBar: { barId: string; view: ComponentType; }
+    infoBar: Omit<Infobar, 'id'>
 ) {
     if (!isPluginEnabled(id)) {
         console.warn(`[plugins] blocked: "${id}" is not enabled or has been disabled`);
@@ -1115,20 +1205,24 @@ export function toggleInfoBar(id: string, barId: string) {
     }
 
     const target = infoBarRegistry[infoBarIndex];
-    const currentInfobar = JSON.parse(localStorage.getItem('infobar:opened') || "null");
+    const openedInfobar = currentInfobar();
 
     const isSameInfobar =
-        currentInfobar?.id === target.id &&
-        currentInfobar?.barId === target.barId;
+        openedInfobar?.id === target.id &&
+        openedInfobar?.barId === target.barId;
 
-    const updatedInfobar = isSameInfobar
-        ? null
-        : { id: target.id, barId: target.barId };
-
-    localStorage.setItem('infobar:opened', JSON.stringify(updatedInfobar));
-    emit('infobar:updated', updatedInfobar);
+    setOpenedInfoBar(isSameInfobar ? null : { id: target.id, barId: target.barId });
 }
 
-export function currentInfobar() {
+export function currentInfobar(): Pick<Infobar, 'id' | 'barId'> | null {
     return JSON.parse(localStorage.getItem('infobar:opened') || "null");
+}
+
+function setOpenedInfoBar(infoBar: Pick<Infobar, 'id' | 'barId'> | null) {
+    localStorage.setItem('infobar:opened', JSON.stringify(infoBar));
+    emit('infobar:updated', infoBar);
+}
+
+export function closeInfoBar() {
+    if (currentInfobar()) setOpenedInfoBar(null);
 }

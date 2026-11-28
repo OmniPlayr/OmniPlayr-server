@@ -5,6 +5,8 @@ from api.helpers.notifications import (
     get_notifications,
     get_unread_count,
     mark_read,
+    mark_all_read,
+    clear_notifications,
     delete_notification,
     _ensure_initial_notifications,
     _unread_payload,
@@ -13,7 +15,6 @@ from api.helpers.log import log
 
 router = APIRouter()
 
-# This is so you can connect to the notifications websocket, so you can receive notifications in real time
 @router.websocket("/ws")
 async def notifications_ws(ws: WebSocket):
     token = ws.query_params.get("token")
@@ -57,13 +58,18 @@ async def notifications_ws(ws: WebSocket):
                 nid = int(msg.get("id", 0))
                 if nid and delete_notification(nid, account_id):
                     count = get_unread_count(account_id)
-                    await ws.send_json({"type": "deleted", "id": nid, **_unread_payload(count)})
+                    await manager.send_to_user(account_id, {"type": "deleted", "id": nid, **_unread_payload(count)})
 
             elif action == "read":
                 nid = int(msg.get("id", 0))
                 if nid and mark_read(nid, account_id):
                     count = get_unread_count(account_id)
-                    await ws.send_json({"type": "read", "id": nid, **_unread_payload(count)})
+                    await manager.send_to_user(account_id, {"type": "read", "id": nid, **_unread_payload(count)})
+
+            elif action in ("read_all", "clear_all"):
+                ids = mark_all_read(account_id) if action == "read_all" else clear_notifications(account_id)
+                count = get_unread_count(account_id)
+                await manager.send_to_user(account_id, {"type": action, "ids": ids, **_unread_payload(count)})
 
     except WebSocketDisconnect:
         log(f"Notifications WS closed for account_id={account_id}", "debug", "notifications.ws")
@@ -72,7 +78,6 @@ async def notifications_ws(ws: WebSocket):
     finally:
         manager.disconnect(account_id, ws)
 
-# This is so you can get the number of unread notifications, and the display string for the badge
 @router.get("/count")
 def notification_count(
     auth=Depends(verify_auth),

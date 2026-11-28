@@ -382,6 +382,14 @@
     flex-direction: column;
 }
 
+.profile-security-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
 .profile-security-item-title {
     font-size: 16px;
     font-weight: 600;
@@ -391,44 +399,15 @@
     color: var(--clr-text-a30);
 }
 
-.change-password-popup-inputs {
-    display: flex;
-    flex-direction: column;
-    width: max-content;
-    gap: 10px;
-}
-.change-password-popup-group {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    width: 100%;
-}
-
-.change-password-popup-title,
 .enable-2fa-popup-title {
     font-size: 20px;
     font-weight: 600;
 }
 
-.change-password-popup-text,
 .enable-2fa-popup-text {
     font-size: 16px;
     color: var(--clr-text-a30);
     margin-bottom: 10px;
-}
-
-.change-password-popup-error {
-    display: flex;
-    flex-direction: row;
-    gap: 5px;
-    align-items: center;
-    padding: 5px 10px;
-    background-color: var(--clr-danger-a0);
-    border: 1px solid var(--clr-danger-a20);
-    border-radius: 10px;
-    color: var(--clr-text-a0);
-    font-size: 16px;
-    margin-top: 10px;
 }
 
 .enable-2fa-popup-qr-image {

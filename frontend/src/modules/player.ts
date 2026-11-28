@@ -2237,7 +2237,7 @@ class AudioPlayer {
         await this.playSong(item.songId, item.sourceType, item.extra, fromNextQueue);
     }
 
-    async prev() {
+    async prev(forcePrevious = false) {
         // @devonly.start
         if (this.developerSimulation) {
             window.dispatchEvent(new Event('omniplayr:developer-simulation-prev'));
@@ -2255,7 +2255,7 @@ class AudioPlayer {
         const threshold = getConfig<number>('navigation.prev_restart_threshold') ?? 3;
         const hasPrevSong = this.history.length > 0;
 
-        if (this.currentTime > threshold || !hasPrevSong) {
+        if ((!forcePrevious && this.currentTime > threshold) || !hasPrevSong) {
             if (this.activePlugin) {
                 this.safelySeekPlugin(this.activePlugin, 0);
             } else if (this.activeOutputPlugin) {
@@ -3046,6 +3046,20 @@ class AudioPlayer {
         void this.requestQueueMetadata(this.history);
 
         return this.history.map(item => this.attachMetadata(item));
+    }
+
+    getAdjacentTrack(direction: 'next' | 'previous'): QueueItem | null {
+        if (direction === 'next' && this.repeat === 'one' && this.currentSongId && this.currentSourceType) {
+            return { songId: this.currentSongId, sourceType: this.currentSourceType, metadata: this.currentMetadata };
+        }
+
+        const item = direction === 'previous'
+            ? this.history.at(-1)
+            : this.priorityQueue[0] ?? this.nextQueueItems[0] ?? (this.repeat === 'all' && !this.shuffle ? this.nextQueueOriginal[0] : undefined);
+        if (!item) return null;
+
+        void this.requestQueueMetadata([item]);
+        return this.attachMetadata(item);
     }
 
     get hasPrev() {

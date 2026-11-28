@@ -166,6 +166,19 @@
     "notifications.title": "Crow's Nest",
     "notifications.empty": "Nothin' but open sea out here...",
     "notifications.delete": "Toss overboard",
+    "notifications.read_all": "Mark all as read",
+    "notifications.clear_all": "Toss all overboard",
+    "notifications.clear_all_confirm": "Toss every message in yer crow's nest overboard?",
+    "notifications.open_link": "Follow the link",
+    "notifications.show_older": "Show older dispatches",
+    "changelog.title": "New in the ship's log",
+    "changelog.github": "Read the ship's log on GitHub",
+    "changelog.current": "Read this ship’s log",
+    "settings.about.version.title": "Versions aboard",
+    "settings.about.update.status_unknown": "The update status be unknown",
+    "settings.about.update.confirm": "The ship will restart to install the update. Carry on?",
+    "settings.about.update.failed": "The update request went overboard. Give it another go.",
+    "settings.about.github_unavailable": "Couldn’t fetch the details from GitHub.",
 
     // --- End notifications translations
 
@@ -177,6 +190,10 @@
     "login.button": "Board",
 
     "login.password.popup.title": "State Yer Password",
+    "login.pin.popup.title": "Enter Yer PIN to Unlock This Profile",
+    "login.pin.popup.text": "This profile be locked, matey.",
+    "login.error.failed": "Couldn’t sign in. Try again, matey.",
+    "login.pin.error.invalid": "Wrong PIN. Try again, matey.",
     "login.password.popup.text": "Speak yer account password to come aboard.",
     "login.password.popup.placeholder": "Password",
     "login.password.popup.button": "Set Sail",
@@ -251,6 +268,26 @@
     "settings.profile.logins.this_device": "This vessel",
 
     "settings.profile.security": "Safekeepin' Yer Booty",
+    "settings.profile.pin": "PIN",
+    "settings.profile.pin.text": "Use a PIN to lock yer profile.",
+    "settings.profile.pin.change": "Change Yer PIN",
+    "settings.profile.pin.set": "Set Yer PIN",
+    "settings.profile.pin.title.current": "Enter Yer Current PIN",
+    "settings.profile.pin.title.new": "Enter Yer New PIN",
+    "settings.profile.pin.title.confirm": "Confirm Yer New PIN",
+    "settings.profile.pin.text.current": "Enter yer current PIN to carry on.",
+    "settings.profile.pin.text.new": "Pick how many digits, then enter yer new PIN.",
+    "settings.profile.pin.text.confirm": "Enter yer new PIN again to save it, matey.",
+    "settings.profile.pin.length": "PIN length",
+    "settings.profile.pin.digits": "{{length}} digits",
+    "settings.profile.pin.error.confirm": "Yer PINs don’t match. Try again, matey.",
+    "settings.profile.pin.toast.changed": "PIN changed. Sign in again with yer new PIN.",
+    "settings.profile.pin.toast.set": "PIN set. Sign in again with yer new PIN.",
+    "settings.profile.pin.remove": "Remove Yer PIN",
+    "settings.profile.pin.remove.text": "Enter yer current PIN, then choose Remove Yer PIN. Yer profile will be open without a PIN.",
+    "settings.profile.pin.remove.requires_2fa_disabled": "Turn off two-factor authentication before ye remove yer PIN.",
+    "settings.profile.pin.toast.removed": "PIN removed. Choose yer profile to sign in again, matey.",
+
     "settings.profile.password": "Secret Pirate Code",
     "settings.profile.password.text": "Settin' a secret code can help ye keep scurvy landlubbers from plunderin' yer account, arrr!",
 
@@ -258,6 +295,7 @@
     "settings.profile.password.set": "Set Yer Secret Code",
 
     "settings.profile.password.popup.title.change": "Change Th' Password",
+    "settings.profile.password.popup.title.current": "Enter Yer Current Password",
     "settings.profile.password.popup.title.set": "Set Th' Password",
 
     "settings.profile.password.popup.submit.set": "Set Th' Password",
@@ -520,5 +558,8 @@
 
     // --- Start Info Bar translations
     "info-bar.nothing-playing": "Nothing currently playing",
+    "info-bar.now-playing": "Now Playin’",
+    "player.actions": "Track Actions",
+    "player.current-song": "Current Shanty",
     // --- End Info Bar translations
 }

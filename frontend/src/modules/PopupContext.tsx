@@ -19,6 +19,7 @@ interface Popup {
     buttons?: PopupButton[];
     onClose?: () => void;
     mobileFullscreen?: boolean;
+    scrollableBody?: boolean;
     group?: string;
     navigationIndex?: number;
 }
@@ -213,6 +214,7 @@ function PopupComponent({
         if (!isMobile) return;
         const target = e.target as HTMLElement;
         if (target.closest('.op-popup-button') || target.closest('.op-popup-close-button')) return;
+        if (currentPopupRef.current.scrollableBody && target.closest('.op-popup-body')) return;
         isDragging.current = true;
         dragDelta.current = 0;
         dragStart.current = currentPopupRef.current.mobileFullscreen ? e.clientX : e.clientY;
@@ -288,7 +290,8 @@ function PopupComponent({
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
         >
-            <div className='op-popup-content' ref={contentRef} onClick={e => e.stopPropagation()}>
+            <div className={`op-popup-content${currentPopup.scrollableBody ? ' op-popup-content--scrollable' : ''}`}
+                ref={contentRef} onClick={e => e.stopPropagation()}>
                 <div style={{ overflow: 'hidden', flex: 1, display: 'flex', flexDirection: 'column' }}>
                     <div ref={slidesRef} style={{ display: 'flex', flex: 1 }}>
                         {nextIsBackward && nextPopup && (
@@ -342,8 +345,10 @@ function createPopup(popup: Popup) {
     const container = document.createElement('div');
     container.className = 'op-popup-container';
 
-    const dashboardHor = document.querySelector('.dashboard-hor');
-    (dashboardHor ?? document.body).appendChild(container);
+    const mobileInfoBar = document.querySelector('.player-fullscreen--open');
+    if (mobileInfoBar) container.classList.add('op-popup-container--above-infobar');
+    const popupHost = mobileInfoBar ? document.body : document.querySelector('.dashboard-hor') ?? document.body;
+    popupHost.appendChild(container);
 
     const root = createRoot(container);
 
