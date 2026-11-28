@@ -17,6 +17,8 @@ concurrency:
 
 jobs:
   update-version:
+    if: >-
+      github.ref_name != 'main' || github.event.head_commit.message != 'chore: apply parser actions'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -42,6 +44,7 @@ jobs:
         run: node .github/scripts/update-frontend-version.js
         env:
           GITHUB_REF: ${{ github.ref }}
+          OMNIPLAYR_PREVIOUS_COMMIT: ${{ github.event.before }}
 
       - name: Get GitHub App bot user ID
         id: app-user

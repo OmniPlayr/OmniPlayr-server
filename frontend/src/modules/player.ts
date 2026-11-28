@@ -1,3 +1,5 @@
+// Parser Action
+// @devonly.look-for-start
 
 import { getConfig } from './config';
 import { getAccount } from './account';
@@ -168,6 +170,9 @@ export interface PluginPlaybackSimulation {
     extra: Record<string, unknown>;
 }
 
+// @devonly.start
+type DeveloperPlaybackSimulation = PluginPlaybackSimulation;
+// @devonly.end
 
 export interface QueueItem {
     songId: string;
@@ -348,6 +353,9 @@ class AudioPlayer {
     private playbackFailureTimer: ReturnType<typeof setTimeout> | null = null;
     private persistedTrackRestoreStarted = false;
     private playbackTickInterval: ReturnType<typeof setInterval> | null = null;
+    // @devonly.start
+    private developerSimulation: Omit<DeveloperPlaybackSimulation, 'active'> | null = null;
+    // @devonly.end
 
     private endCheckInterval: ReturnType<typeof setInterval> | null = null;
     private fadeFrame: number | null = null;
@@ -369,6 +377,29 @@ class AudioPlayer {
 
     constructor() {
         this.audio.crossOrigin = 'anonymous';
+        // @devonly.start
+        window.addEventListener('omniplayr:developer-playback-simulation', event => {
+            this.applyDeveloperPlaybackSimulation((event as CustomEvent<DeveloperPlaybackSimulation>).detail);
+        });
+        window.addEventListener('omniplayr:developer-playback-queue', event => {
+            const detail = (event as CustomEvent<{
+                name?: string | null;
+                items?: QueueItem[];
+            }>).detail;
+
+            if (!Array.isArray(detail?.items)) return;
+
+            const items = detail.items.filter(item =>
+                item &&
+                typeof item.songId === 'string' &&
+                item.songId.trim().length > 0 &&
+                typeof item.sourceType === 'string' &&
+                item.sourceType.trim().length > 0
+            );
+
+            this.setNextQueue(detail.name ?? 'Developer simulation', items);
+        });
+        // @devonly.end
 
         for (const event of ['timeupdate', 'play', 'pause', 'ended', 'loadedmetadata', 'waiting', 'playing']) {
             this.audio.addEventListener(event, () => this.notify());
@@ -386,6 +417,9 @@ class AudioPlayer {
         this.audio.addEventListener('playing', () => this.cancelPendingPlaybackFailure());
 
         this.audio.addEventListener('ended', () => {
+            // @devonly.start
+            if (this.developerSimulation) return;
+            // @devonly.end
             this.clearCurrentTrackState();
             this.next().catch(error => {
                 this.reportPluginError('advance native audio to next track', error);
@@ -393,6 +427,9 @@ class AudioPlayer {
         });
 
         this.audio.addEventListener('error', () => {
+            // @devonly.start
+            if (this.developerSimulation) return;
+            // @devonly.end
             if (!this.activePlugin && this.currentMetadata) {
                 this.advanceAfterPlaybackFailure();
             }
@@ -777,11 +814,17 @@ class AudioPlayer {
     }
 
     private requestPlaybackStatusEmit() {
+        // @devonly.start
+        if (this.developerSimulation) return;
+        // @devonly.end
         if (this.accountSyncApplying) return;
         void this.maybeEmitPlaybackStatus(true);
     }
 
     private async maybeEmitPlaybackStatus(force = false) {
+        // @devonly.start
+        if (this.developerSimulation) return;
+        // @devonly.end
         if (this.accountSyncApplying) return;
         if (this.isObservingRemotePlayback()) return;
         if (!this.currentSongId || !this.currentSourceType) return;
@@ -1010,6 +1053,9 @@ class AudioPlayer {
     }
 
     private async applyAccountPlayback(row: AccountPlaybackRow) {
+        // @devonly.start
+        if (this.developerSimulation) return;
+        // @devonly.end
         if (!row.song_id || !row.source_type) return;
 
         const metadata = row.playback_metadata ?? {};
@@ -1104,6 +1150,9 @@ class AudioPlayer {
     }
 
     private async syncAccountPlayback() {
+        // @devonly.start
+        if (this.developerSimulation) return;
+        // @devonly.end
         if (!this.isAccountSyncEnabled() || this.accountSyncInFlight || this.accountSyncApplying) return;
         if (!localStorage.getItem('access_token') || !getAccount()) return;
 
@@ -1403,7 +1452,122 @@ class AudioPlayer {
         this.trackListeners.forEach(cb => cb(this.currentSongId, this.currentSourceType));
     }
 
+    // @devonly.start
+    private notifyPluginSimulation(simulation: PluginPlaybackSimulation) {
+        const payload: PluginPlaybackSimulation = {
+            ...simulation,
+            metadata: { ...simulation.metadata },
+            extra: { ...simulation.extra },
+        };
+        const plugin = this.plugins.get(payload.sourceType);
 
+        if (plugin?.onSimulatedPlayback) {
+            try {
+                Promise.resolve(plugin.onSimulatedPlayback(payload)).catch(error => {
+                    this.reportPluginError(`simulated playback for ${payload.sourceType}`, error);
+                });
+            } catch (error) {
+                this.reportPluginError(`simulated playback for ${payload.sourceType}`, error);
+            }
+        }
+
+        window.dispatchEvent(new CustomEvent('omniplayr:plugin-test-playback', { detail: payload }));
+    }
+    // @devonly.end
+
+    // @devonly.start
+    private applyDeveloperPlaybackSimulation(simulation: DeveloperPlaybackSimulation) {
+        if (!simulation?.active) {
+            const previous = this.developerSimulation;
+            if (!previous) return;
+
+            this.notifyPluginSimulation({ ...previous, active: false });
+            this.developerSimulation = null;
+            this.currentSongFromNextQueue = false;
+            this.currentSongId = null;
+            this.currentSourceType = null;
+            this.currentExtra = null;
+            this.currentMetadata = null;
+            this.isLoading = false;
+            this.accountRemotePlayback = null;
+            this.updateMediaSessionMetadata();
+            this.syncMediaSessionState();
+            this.notifyTrackChange();
+            this.notify();
+            return;
+        }
+
+        if (!this.developerSimulation) {
+            this.cancelPauseFade();
+            this.cancelPendingPlaybackFailure();
+            this.audio.pause();
+            this.audio.removeAttribute('src');
+            this.audio.load();
+
+            if (this.activePlugin) {
+                this.safelyDestroyPlugin(this.activePlugin);
+                this.activePlugin = null;
+            }
+            if (this.activeOutputPlugin) {
+                this.safelyStopOutputPlugin(this.activeOutputPlugin);
+                this.activeOutputPlugin = null;
+            }
+
+            this.accountRemotePlayback = null;
+            this.isPauseRequested = false;
+            this.isPauseFadePending = false;
+        }
+
+        const previousSimulation = this.developerSimulation;
+        const previousKey = this.currentSongId && this.currentSourceType
+            ? `${this.currentSourceType}:${this.currentSongId}`
+            : null;
+        const songId = simulation.songId || 'developer-simulated-track';
+        const sourceType = simulation.sourceType || 'demo';
+        const nextKey = `${sourceType}:${songId}`;
+
+        const nextSimulation: Omit<DeveloperPlaybackSimulation, 'active'> = {
+            songId,
+            sourceType,
+            isPlaying: Boolean(simulation.isPlaying),
+            currentTime: Math.max(0, Number(simulation.currentTime) || 0),
+            duration: Math.max(0, Number(simulation.duration) || 0),
+            metadata: {
+                title: simulation.metadata?.title ?? null,
+                artist: simulation.metadata?.artist ?? null,
+                album: simulation.metadata?.album ?? null,
+                album_art: simulation.metadata?.album_art ?? null,
+                duration: Math.max(0, Number(simulation.duration) || 0),
+                genre: simulation.metadata?.genre ?? null,
+                year: simulation.metadata?.year ?? null,
+                filename: simulation.metadata?.filename ?? null,
+            },
+            extra: simulation.extra && typeof simulation.extra === 'object' && !Array.isArray(simulation.extra)
+                ? { ...simulation.extra }
+                : {},
+        };
+
+        if (previousSimulation && previousSimulation.sourceType !== sourceType) {
+            this.notifyPluginSimulation({ ...previousSimulation, active: false });
+        }
+
+        this.developerSimulation = nextSimulation;
+        this.currentSongFromNextQueue = false;
+        this.currentSongId = songId;
+        this.currentSourceType = sourceType;
+        this.currentExtra = { ...nextSimulation.extra };
+        this.currentMetadata = { ...nextSimulation.metadata };
+        this.isLoading = false;
+        this.isPauseRequested = !nextSimulation.isPlaying;
+        this.isPauseFadePending = false;
+
+        if (previousKey !== nextKey) this.notifyTrackChange();
+        this.notifyPluginSimulation({ ...nextSimulation, active: true });
+        this.updateMediaSessionMetadata();
+        this.syncMediaSessionState();
+        this.notify();
+    }
+    // @devonly.end
 
     private reportPluginError(context: string, error: unknown) {
         console.error(`[player] Plugin ${context} failed:`, error);
@@ -2017,6 +2181,12 @@ class AudioPlayer {
     }
 
     async next(ignoreRepeatOne = false) {
+        // @devonly.start
+        if (this.developerSimulation) {
+            window.dispatchEvent(new Event('omniplayr:developer-simulation-next'));
+            return;
+        }
+        // @devonly.end
 
         if (this.isObservingRemotePlayback()) {
             void this.sendRemotePlaybackCommand('next').catch(error => this.reportPluginError('remote next', error));
@@ -2068,6 +2238,12 @@ class AudioPlayer {
     }
 
     async prev(forcePrevious = false) {
+        // @devonly.start
+        if (this.developerSimulation) {
+            window.dispatchEvent(new Event('omniplayr:developer-simulation-prev'));
+            return;
+        }
+        // @devonly.end
 
         if (this.isObservingRemotePlayback()) {
             void this.sendRemotePlaybackCommand('prev').catch(error => this.reportPluginError('remote previous', error));
@@ -2122,6 +2298,12 @@ class AudioPlayer {
     }
 
     skip() {
+        // @devonly.start
+        if (this.developerSimulation) {
+            window.dispatchEvent(new Event('omniplayr:developer-simulation-next'));
+            return;
+        }
+        // @devonly.end
 
         if (this.isObservingRemotePlayback()) {
             void this.sendRemotePlaybackCommand('next').catch(error => this.reportPluginError('remote skip', error));
@@ -2142,6 +2324,9 @@ class AudioPlayer {
         fromNextQueue = false,
         autoplay = true
     ) {
+        // @devonly.start
+        if (this.developerSimulation) return;
+        // @devonly.end
 
         this.cancelPendingPlaybackFailure();
         this.accountRemotePlayback = null;
@@ -2489,6 +2674,16 @@ class AudioPlayer {
     }
 
     togglePlay() {
+        // @devonly.start
+        if (this.developerSimulation) {
+            this.developerSimulation.isPlaying = !this.developerSimulation.isPlaying;
+            this.isPauseRequested = !this.developerSimulation.isPlaying;
+            this.syncMediaSessionState();
+            this.notify();
+            window.dispatchEvent(new Event('omniplayr:developer-simulation-toggle'));
+            return;
+        }
+        // @devonly.end
 
         if (this.isObservingRemotePlayback()) {
             const nextType = this.isPlaying ? 'pause' : 'resume';
@@ -2531,6 +2726,16 @@ class AudioPlayer {
     }
 
     seek(fraction: number) {
+        // @devonly.start
+        if (this.developerSimulation) {
+            this.developerSimulation.currentTime = this.developerSimulation.duration * Math.max(0, Math.min(1, fraction));
+            this.notify();
+            window.dispatchEvent(new CustomEvent('omniplayr:developer-simulation-seek', {
+                detail: { currentTime: this.developerSimulation.currentTime },
+            }));
+            return;
+        }
+        // @devonly.end
 
         if (this.isObservingRemotePlayback()) {
             const duration = this.duration;
@@ -2764,6 +2969,9 @@ class AudioPlayer {
     }
 
     get isPlaying() {
+        // @devonly.start
+        if (this.developerSimulation) return this.developerSimulation.isPlaying;
+        // @devonly.end
         if (this.isPauseRequested) return false;
         if (this.isPauseFadePending) return false;
         if (this.isObservingRemotePlayback()) return this.accountRemotePlayback?.row.playback_status === 'playing';
@@ -2773,6 +2981,9 @@ class AudioPlayer {
     }
 
     get currentTime() {
+        // @devonly.start
+        if (this.developerSimulation) return this.developerSimulation.currentTime;
+        // @devonly.end
         if (this.isObservingRemotePlayback()) {
             const metadata = this.accountRemotePlayback?.row.playback_metadata;
             const base = typeof metadata?.current_time === 'number' ? metadata.current_time : 0;
@@ -2789,6 +3000,9 @@ class AudioPlayer {
     }
 
     get duration() {
+        // @devonly.start
+        if (this.developerSimulation) return this.developerSimulation.duration;
+        // @devonly.end
         if (this.isObservingRemotePlayback()) {
             return this.currentMetadata?.duration
                 ?? this.accountRemotePlayback?.row.song_metadata?.length

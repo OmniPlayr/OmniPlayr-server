@@ -8,6 +8,7 @@
 
 .release-changelog {
     padding: clamp(18px, 5vw, 36px);
+    padding-block-start: clamp(26px, 6vw, 42px);
     line-height: 1.6;
     color: var(--clr-text-a30);
 }
@@ -96,9 +97,9 @@
 }
 
 .op-popup.mobile-fullscreen[data-id="release-changelog"] .op-popup-content {
-    height: 100dvh;
+    height: 100%;
     max-width: 100%;
-    max-height: 100dvh;
+    max-height: 100%;
 }
 
 .op-popup.mobile-fullscreen[data-id="release-changelog"] .op-popup-header {

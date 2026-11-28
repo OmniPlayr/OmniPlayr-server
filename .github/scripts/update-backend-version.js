@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 
 const configFilePath = path.join(__dirname, '../../backend/config.json');
 const config = JSON.parse(fs.readFileSync(configFilePath, 'utf-8'));
@@ -18,7 +19,16 @@ if (config.year !== currentYear || config.month !== currentMonth) {
 }
 
 if (branch === 'main') {
-  bugfix = 0;
+  const previousCommit = process.env.OMNIPLAYR_PREVIOUS_COMMIT;
+  const previousVersion = previousCommit && /^[a-f0-9]{40}$/i.test(previousCommit) && !/^0+$/.test(previousCommit)
+    ? JSON.parse(execFileSync('git', ['show', `${previousCommit}:backend/config.json`], {
+      cwd: path.join(__dirname, '../..'),
+      encoding: 'utf-8',
+    }))
+    : config;
+  bugfix = previousVersion.branch === 'main' && previousVersion.year === currentYear && previousVersion.month === currentMonth
+    ? previousVersion.bugfix + 1
+    : 0;
   config.safeVersion = `${currentYear}.${currentMonth}.${bugfix}-release`;
 } else {
   bugfix++;

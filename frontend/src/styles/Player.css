@@ -10,7 +10,6 @@
         padding-left: 10px;
         padding-right: 10px;
         margin-top: auto;
-        z-index: -1;
         position: relative;
     }
 }
@@ -325,7 +324,7 @@
         position: fixed;
         left: 10px;
         right: 10px;
-        bottom: 142px;
+        bottom: calc(var(--mobile-bottom-nav-height) + var(--mobile-mini-player-gap) + var(--mobile-mini-player-height) + 6px);
         z-index: 151;
         justify-content: stretch;
         align-items: stretch;
@@ -361,10 +360,10 @@
         .player-mini {
             display: flex;
             position: fixed;
-            bottom: 68px;
+            bottom: calc(var(--mobile-bottom-nav-height) + var(--mobile-mini-player-gap));
             left: 10px;
             right: 10px;
-            height: 68px;
+            height: var(--mobile-mini-player-height);
             border-radius: 18px;
             background-color: var(--clr-popup-a10);
             border: 1px solid var(--clr-popup-a30);

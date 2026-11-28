@@ -158,6 +158,12 @@ button[data-type="secondary"] {
     }
 }
 @media (max-width: 768px) {
+    :root {
+        --mobile-bottom-nav-height: 60px;
+        --mobile-mini-player-height: 68px;
+        --mobile-mini-player-gap: 8px;
+    }
+
     .dashboard {
         padding: 0;
         padding-bottom: 0;
@@ -166,13 +172,14 @@ button[data-type="secondary"] {
         top: 0;
         left: 0;
         right: 0;
-        bottom: 61px;
+        bottom: calc(var(--mobile-bottom-nav-height) + 1px);
     }
     @layer base {
         .dashboard-main {
             margin-left: 0;
             border-radius: 0;
             border: none;
+            padding-bottom: calc(10px + var(--mobile-mini-player-height) + var(--mobile-mini-player-gap));
         }
     }
 }
@@ -414,7 +421,7 @@ button[data-type="danger"]:disabled {
 
 @media screen and (max-width: 768px) {
     .op-popup-container {
-        bottom: 60px;
+        bottom: var(--mobile-bottom-nav-height);
         z-index: 170 !important;
         overflow: hidden;
     }
@@ -456,8 +463,8 @@ button[data-type="danger"]:disabled {
 
     .op-popup.mobile-fullscreen .op-popup-content {
         border-radius: 0;
-        height: calc(100dvh - 61px);
-        max-height: calc(100dvh - 61px);
+        height: calc(100dvh - var(--mobile-bottom-nav-height) - 1px);
+        max-height: calc(100dvh - var(--mobile-bottom-nav-height) - 1px);
         border: none;
         bottom: 0;
         left: 0;

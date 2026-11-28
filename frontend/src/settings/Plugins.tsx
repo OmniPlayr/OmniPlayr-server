@@ -46,6 +46,7 @@ function groupPlugins(data: { backend: any[]; frontend: any[] }) {
 
     return Array.from(map.entries()).map(([folder, { backend, frontend }]) => {
         const base = (backend ?? frontend)!.package;
+        const iconOwner = backend?.package.icon ? backend : frontend;
 
         return {
             folder,
@@ -56,7 +57,8 @@ function groupPlugins(data: { backend: any[]; frontend: any[] }) {
             repository: base.repository ?? null,
             homepage: base.homepage ?? null,
             contributors: base.contributors ?? [],
-            icon: base.icon ?? null,
+            icon: iconOwner?.package.icon ?? null,
+            iconFrontend: iconOwner === frontend,
             banner: base.banner ?? null,
             hasBackend: !!backend,
             hasFrontend: !!frontend,
@@ -175,8 +177,9 @@ function getCompatibilityError(
     return null;
 }
 
-async function loadPluginIcon(folder: string, file: string): Promise<string> {
-    const res = await api(`/info/plugin-file?plugin=${encodeURIComponent(folder)}&file=${encodeURIComponent(file)}&frontend=false`) as { data: string; mime_type: string };
+async function loadPluginIcon(folder: string, file: string, frontend: boolean): Promise<string> {
+    const query = new URLSearchParams({ plugin: folder, file, frontend: String(frontend) });
+    const res = await api(`/info/plugin-file?${query}`) as { data: string; mime_type: string };
     return `data:${res.mime_type};base64,${res.data}`;
 }
 
@@ -305,7 +308,7 @@ function Plugins({ isAdmin }: { isAdmin: boolean }) {
             plugins
                 .filter(p => p.icon)
                 .map(p =>
-                    loadPluginIcon(p.folder, p.icon!)
+                    loadPluginIcon(p.folder, p.icon!, p.iconFrontend)
                         .then(url => [p.folder, url] as [string, string])
                         .catch(() => null)
                 )

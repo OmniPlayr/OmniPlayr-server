@@ -6,6 +6,7 @@ COPY package*.json .
 RUN npm ci
 
 COPY . .
+RUN node scripts/install-plugin-dependencies.mjs
 RUN npm run build
 
 FROM node:20

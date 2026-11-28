@@ -34,6 +34,16 @@ interface PopupEntry {
 
 const popupRoots = new Map<string, PopupEntry>();
 
+function placePopup(container: HTMLDivElement, isMobile: boolean) {
+    const abovePlayer = isMobile && !!document.querySelector('.player-fullscreen--open');
+    container.classList.toggle('op-popup-container--above-infobar', abovePlayer);
+    // Desktop popups share a layer with both the dashboard and the player.
+    const host = abovePlayer
+        ? document.body
+        : document.querySelector(isMobile ? '.dashboard-hor' : '.dashboard') ?? document.body;
+    if (container.parentElement !== host) host.appendChild(container);
+}
+
 function PopupSlideContent({ popup, dismiss, goBack, canGoBack, isMobile }: {
     popup: Popup;
     dismiss: () => void;
@@ -80,11 +90,13 @@ type TransitionDirection = 'forward' | 'backward';
 
 function PopupComponent({
     popup: initialPopup,
+    container,
     onDismiss,
     onMount,
     onTransitioned,
 }: {
     popup: Popup;
+    container: HTMLDivElement;
     onDismiss: () => void;
     onMount: (transitionTo: (popup: Popup) => void, transitionBack: () => void) => void;
     onTransitioned: (oldId: string, newId: string) => void;
@@ -105,6 +117,10 @@ function PopupComponent({
     const isTransitioning = useRef(false);
     const isClosing = useRef(false);
     const isMobile = useIsMobile();
+
+    useLayoutEffect(() => {
+        placePopup(container, isMobile);
+    }, [container, isMobile]);
 
     const dragStart = useRef(0);
     const dragDelta = useRef(0);
@@ -345,10 +361,7 @@ function createPopup(popup: Popup) {
     const container = document.createElement('div');
     container.className = 'op-popup-container';
 
-    const mobileInfoBar = document.querySelector('.player-fullscreen--open');
-    if (mobileInfoBar) container.classList.add('op-popup-container--above-infobar');
-    const popupHost = mobileInfoBar ? document.body : document.querySelector('.dashboard-hor') ?? document.body;
-    popupHost.appendChild(container);
+    placePopup(container, window.innerWidth <= 768);
 
     const root = createRoot(container);
 
@@ -366,6 +379,7 @@ function createPopup(popup: Popup) {
     root.render(
         <PopupComponent
             popup={popup}
+            container={container}
             onDismiss={() => {
                 root.unmount();
                 container.remove();

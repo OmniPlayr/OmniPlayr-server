@@ -26,7 +26,8 @@ function BottomNav({ onMenuToggle, onHome, onSettings, onNotifications, activeTa
             </div>
 
             <div
-                className={`bottom-nav-item${activeTabId === null ? ' active' : ''}`}
+                className={`bottom-nav-item${activeTabId === '__home' ? ' active' : ''}`}
+                aria-current={activeTabId === '__home' ? 'page' : undefined}
                 onClick={onHome}
             >
                 <House className="bottom-nav-icon" />
