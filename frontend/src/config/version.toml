@@ -2,6 +2,6 @@
 [version.frontend]
 year = 2026
 month = 11
-bugfix = 13
-branch = "dev"
-safeVersion = "2026.11.13-dev"
+bugfix = 1
+branch = "main"
+safeVersion = "2026.11.1-release"
