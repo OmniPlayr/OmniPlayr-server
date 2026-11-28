@@ -17,7 +17,8 @@ concurrency:
 
 jobs:
   update-version:
-    if: github.ref_name != 'main' || github.event.head_commit.message != 'chore: apply parser actions'
+    if: >-
+      github.ref_name != 'main' || github.event.head_commit.message != 'chore: apply parser actions'
     runs-on: ubuntu-latest
     permissions:
       contents: read
