@@ -1,8 +1,8 @@
 {
-    "version": "2026.11.5",
-    "safeVersion": "2026.11.5-dev",
+    "version": "2026.11.1",
+    "safeVersion": "2026.11.1-release",
     "year": 2026,
     "month": 11,
-    "bugfix": 5,
-    "branch": "dev"
+    "bugfix": 1,
+    "branch": "main"
 }
