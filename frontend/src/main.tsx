@@ -161,25 +161,21 @@ async function loadPlugins(): Promise<void> {
     console.log('[plugins] installed entries', Object.keys(installedModules));
     console.log('[plugins] local entries', Object.keys(localModules));
 
-    const loaded = await Promise.all(
-        Object.values(modules).map(moduleLoader =>
-            (moduleLoader as () => Promise<unknown>)()
-        )
-    );
-
+    const entries = Object.entries(modules);
     const initResults = await Promise.allSettled(
-        loaded.map(async module => {
-            if (module && typeof (module as any).init === 'function') {
-                await (module as any).init();
+        entries.map(async ([, moduleLoader]) => {
+            const module = await (moduleLoader as () => Promise<{ init?: () => unknown }>)();
+            if (typeof module?.init === 'function') {
+                await module.init();
             }
         })
     );
 
-    for (const result of initResults) {
+    initResults.forEach((result, index) => {
         if (result.status === 'rejected') {
-            console.error('[plugins] initialization failed:', result.reason);
+            console.error(`[plugins] could not load ${entries[index][0]}:`, result.reason);
         }
-    }
+    });
 
     notifyPluginsLoaded();
 }
@@ -191,7 +187,7 @@ function NavigateSetter() {
 }
 
 function resolveActiveTabFromPath(pathname: string): string | null {
-    if (pathname === '/') return '__home';
+    if (pathname === '/' || /^\/dashboard\/?$/.test(pathname)) return '__home';
     if (pathname.startsWith('/settings')) return '__settings';
     if (pathname.startsWith('/notifications')) return '__mobile_notifications';
     const tab = getTabByUrl(pathname);
@@ -413,7 +409,8 @@ function AppShell() {
         setIsAuth(isTokenValid());
     }, [accountId]);
 
-    const resolvedTabId = resolveActiveTabFromPath(location.pathname) ?? activeTabId;
+    const routeTabId = resolveActiveTabFromPath(location.pathname);
+    const resolvedTabId = routeTabId ?? activeTabId;
     const activeTab = resolvedTabId ? getTab(resolvedTabId) : null;
     const ActiveTabView = activeTab?.view ?? null;
 
@@ -452,7 +449,7 @@ function AppShell() {
                                     onHome={() => handleTabChange('__home')}
                                     onSettings={() => handleTabChange('__settings')}
                                     onNotifications={() => handleTabChange('__mobile_notifications')}
-                                    activeTabId={resolvedTabId}
+                                    activeTabId={routeTabId}
                                     isMenuOpen={sidebarOpen}
                                     settingsBadgeCount={settingsBadgeCount}
                                 />

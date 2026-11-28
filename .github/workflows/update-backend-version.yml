@@ -42,6 +42,7 @@ jobs:
         run: node .github/scripts/update-backend-version.js
         env:
           GITHUB_REF: ${{ github.ref }}
+          OMNIPLAYR_PREVIOUS_COMMIT: ${{ github.event.before }}
 
       - name: Get GitHub App bot user ID
         id: app-user

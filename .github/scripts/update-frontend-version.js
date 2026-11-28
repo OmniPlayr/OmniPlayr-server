@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 
 function parseToml(content) {
   const obj = {};
@@ -92,7 +93,16 @@ if (versionData.year !== currentYear || versionData.month !== currentMonth) {
 }
 
 if (branch === 'main') {
-  bugfix = 0;
+  const previousCommit = process.env.OMNIPLAYR_PREVIOUS_COMMIT;
+  const previousVersion = previousCommit && /^[a-f0-9]{40}$/i.test(previousCommit) && !/^0+$/.test(previousCommit)
+    ? parseToml(execFileSync('git', ['show', `${previousCommit}:frontend/src/config/version.toml`], {
+      cwd: path.join(__dirname, '../..'),
+      encoding: 'utf-8',
+    })).version.frontend
+    : versionData;
+  bugfix = previousVersion.branch === 'main' && previousVersion.year === currentYear && previousVersion.month === currentMonth
+    ? previousVersion.bugfix + 1
+    : 0;
   config.version.frontend.safeVersion = `${currentYear}.${currentMonth}.${bugfix}-release`;
 } else {
   bugfix++;

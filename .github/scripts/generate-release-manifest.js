@@ -198,7 +198,10 @@ function main() {
   const notesPath = path.join(repoRoot, 'frontend', 'src', 'CHANGELOG.md');
   if (!manifest.prerelease && fs.existsSync(notesPath)) {
     const artworkUrl = `https://raw.githubusercontent.com/OmniPlayr/OmniPlayr-server/${commit}/frontend/src/assets/images/releases/`;
-    const notes = fs.readFileSync(notesPath, 'utf8').trim().replaceAll('](assets/images/releases/', '](' + artworkUrl);
+    const notes = fs.readFileSync(notesPath, 'utf8').trim().replace(
+      /^!\[\]\(assets\/images\/releases\/([\w-]+\.svg)\)$/gm,
+      (_, file) => `<img src="${artworkUrl}${file}" alt="" width="${file === 'player.svg' ? 420 : 220}">`,
+    );
     fs.writeFileSync(path.join(outputDir, 'release-notes.md'), `${notes}\n`);
   }
   fs.writeFileSync(path.join(outputDir, 'release-env.txt'), [

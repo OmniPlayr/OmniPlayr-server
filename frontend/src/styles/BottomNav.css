@@ -10,7 +10,7 @@
             bottom: 0;
             left: 0;
             right: 0;
-            height: 60px;
+            height: var(--mobile-bottom-nav-height);
             background-color: var(--clr-popup-a0);
             border-top: 1px solid var(--clr-popup-a30);
             z-index: 200;

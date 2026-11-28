@@ -6,6 +6,7 @@ import tarfile
 import tempfile
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import tomllib
@@ -17,6 +18,7 @@ PLUGIN_DIRS = {
     "backend": Path("/app/plugins"),
     "frontend": Path("/frontend/src/plugins"),
 }
+_frontend_rebuilds = ThreadPoolExecutor(max_workers=1, thread_name_prefix="frontend-rebuild")
 
 _PLUGIN_OVERWRITE_ALWAYS: set[str] = {
     "package.json",
@@ -242,6 +244,9 @@ def _update_backend_config(plugin_id: str, version: str) -> None:
     log(f"Registered {plugin_id} v{version} in config.local.json", "info", "plugin_installer")
 
 def _install_frontend_dependencies(install_dir: Path) -> None:
+    if os.environ.get("DEV_MODE", "").lower() != "true":
+        return
+
     pkg_path = install_dir / "package.json"
     if not pkg_path.exists():
         return
@@ -296,6 +301,16 @@ def _install_frontend_dependencies(install_dir: Path) -> None:
         log(f"npm install failed: {e.stderr.decode()}", "warning", "plugin_installer")
 
 
+def _run_frontend_rebuild(command: list[str]) -> None:
+    try:
+        subprocess.run(command, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        log("Frontend rebuilt with the installed plugins", "info", "plugin_installer")
+    except subprocess.CalledProcessError as exc:
+        log(f"Frontend rebuild failed: {exc.stderr.strip()[-2000:]}", "error", "plugin_installer")
+    except OSError as exc:
+        log(f"Could not start the frontend rebuild: {exc}", "error", "plugin_installer")
+
+
 def _schedule_frontend_rebuild() -> bool:
     if os.environ.get("DEV_MODE", "").lower() == "true":
         log("Dev mode detected; frontend plugin will be picked up by Vite without rebuilding", "info", "plugin_installer")
@@ -307,12 +322,26 @@ def _schedule_frontend_rebuild() -> bool:
         return False
 
     try:
-        subprocess.Popen(
-            ["docker", "compose", "up", "-d", "--build", "frontend"],
-            cwd=compose_dir,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+        from api.helpers.updater import _to_linux_path
+
+        result = subprocess.run(
+            ["docker", "inspect", "--format", "{{json .Config.Labels}}", "omniplayr_backend"],
+            check=True, capture_output=True, text=True,
         )
+        labels = json.loads(result.stdout)
+        project = labels["com.docker.compose.project"]
+        host_dir = _to_linux_path(labels["com.docker.compose.project.working_dir"])
+        if not project or not Path(host_dir).is_absolute():
+            raise ValueError("The running backend does not have a valid Compose project")
+
+        # The rebuild needs the same paths inside the helper and on the Docker host.
+        _frontend_rebuilds.submit(_run_frontend_rebuild, [
+            "docker", "run", "--rm", "--entrypoint", "docker",
+            "-v", "/var/run/docker.sock:/var/run/docker.sock",
+            "-v", f"{host_dir}:{host_dir}:ro", "-w", host_dir,
+            "docker:latest", "compose", "--project-name", project,
+            "up", "-d", "--no-deps", "--build", "frontend",
+        ])
         log("Scheduled frontend rebuild so installed frontend plugins are bundled", "info", "plugin_installer")
         return True
     except Exception as e:

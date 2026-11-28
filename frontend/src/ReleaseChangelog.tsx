@@ -23,9 +23,10 @@ function parseSection(source: string) {
 
     for (const block of lines.join('\n').trim().split(/\n\s*\n/)) {
         if (!block) continue;
-        if (block.startsWith('![')) {
-            const match = block.match(/^!\[[^\]]*\]\([^)]*\/([\w-]+\.svg)\)$/);
-            if (match) image = artwork[`./assets/images/releases/${match[1]}`];
+        const drawing = block.match(/^!\[[^\]]*\]\([^)]*\/([\w-]+\.svg)\)$/)
+            ?? block.match(/^<img src="[^"]*\/([\w-]+\.svg)" alt="" width="\d+">$/);
+        if (drawing) {
+            image = artwork[`./assets/images/releases/${drawing[1]}`];
         } else if (block.startsWith('- ')) {
             entries.push(...block.split('\n').filter(line => line.startsWith('- ')).map(line => line.slice(2)));
         } else {
