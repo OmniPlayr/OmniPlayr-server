@@ -1,5 +1,3 @@
-// Parser Action
-// @devonly.look-for-start
 import './i18n'
 import { StrictMode, useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
@@ -42,9 +40,6 @@ import Updating from './Updating.tsx';
 import Failure from './Fail.tsx';
 import '@wokki20/jspt/dist/jspt.css';
 import { useIsMobile } from './modules/useIsMobile';
-// @devonly.start
-import DeveloperContext from './modules/DeveloperContext';
-// @devonly.end
 import './styles/index.css';
 import PinPopup from './modules/PinPopup.tsx';
 
@@ -428,9 +423,6 @@ function AppShell() {
         <>
             {showShell && accountToken ? (
                 <NotificationsProvider accountToken={accountToken}>
-                    {/* @devonly.start */}
-                    <DeveloperContext />
-                    {/* @devonly.end */}
                     <div className="dashboard" data-component="Dashboard">
                         {!isMobile && (
                             <Header
