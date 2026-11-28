@@ -25,6 +25,7 @@ Frontend plugins now rebuild correctly on main, frontend-only plugins show their
 ![](assets/images/releases/devices.svg)
 
 - When another device is playing, the desktop handoff banner sits above the dashboard so you can switch devices or play separately.
+- Popups cover the desktop player and its handoff banner while they’re open.
 
 ## Mobile navigation and mini-player
 
