@@ -10,6 +10,8 @@ const questionContainer = document.getElementById('question-container');
 
 const passwordInput = document.getElementById('password-input');
 const savePasswordBtn = document.getElementById('save-password-btn');
+const serverNameInput = document.getElementById('server-name-input');
+const saveAccountsBtn = document.getElementById('save-accounts-btn');
 
 const steps = document.querySelectorAll('.setup-part');
 const stepWidth = 100 / steps.length;
@@ -43,8 +45,11 @@ function goToStep(index) {
     steps[currentStep].classList.add('active');
     setTopProgress(currentStep);
     updateStepOverview(currentStep + 1);
-    saveSetupState(currentStep);
-    if (index === 4) loadExistingAccounts();
+    if (index < 5) saveSetupState(currentStep);
+    if (index === 4) {
+        loadExistingAccounts();
+        loadServerName();
+    }
 
     if (index > 1) {
         const favicon = document.querySelector('link[rel="icon"]');
@@ -63,7 +68,7 @@ function saveSetupState(step) {
     fetch(`${BACKEND}/setup/state`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ current_step: step, completed: step === 5 }),
+        body: JSON.stringify({ current_step: step }),
     }).catch(() => {});
 }
 
@@ -387,95 +392,65 @@ async function skipPassword() {
 }
 
 async function saveAccounts() {
-    const accountItems = accountsContainer.querySelectorAll('.account-item');
-    let valid = true;
+    const accountItems = [...accountsContainer.querySelectorAll('.account-item')];
 
     if (accountItems.length === 0) {
         showTooltip(addAccountBtn, 'At least one account is required');
         return;
     }
 
-    let hasAdmin = false;
-    const upsertPromises = [];
-
-    accountItems.forEach(item => {
+    const accounts = accountItems.map(item => {
         const nameInput = item.querySelector('.account-name');
         const typeInput = item.querySelector('.account-type');
         const avatarSrc = item.querySelector('.account-icon').src;
+        const name = nameInput.value.trim();
+        const role = typeInput.value;
 
-        let hasError = false;
-
-        if (!nameInput.value.trim()) {
+        if (!name) {
             showTooltip(nameInput, 'Name is required');
-            hasError = true;
+            return null;
         }
-
-        if (!typeInput.value || typeInput.value === '') {
+        if (!role) {
             showTooltip(typeInput, 'Role is required');
-            hasError = true;
+            return null;
         }
-
-        if (hasError) {
-            valid = false;
-            return;
-        }
-
-        if (typeInput.value === 'admin') hasAdmin = true;
-
-        const bid = item.dataset.backendId;
         const avatar_b64 = avatarSrc.startsWith('data:') ? avatarSrc : null;
-
-        if (bid) {
-            upsertPromises.push(
-                fetch(`${BACKEND}/setup/accounts/${bid}`, {
-                    method: 'PATCH',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${access_token}`
-                    },
-                    body: JSON.stringify({ name: nameInput.value.trim(), role: typeInput.value, avatar_b64 }),
-                }).then(async r => {
-                    if (r.ok) {
-                        const updated = await r.json();
-                        item.dataset.backendId = updated.id;
-                        persistedAccounts.set(updated.id, item);
-                    }
-                })
-            );
-        } else {
-            upsertPromises.push(
-                fetch(`${BACKEND}/setup/accounts/create`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${access_token}`
-                    },
-                    body: JSON.stringify({ name: nameInput.value.trim(), role: typeInput.value, avatar_b64 })
-                }).then(async r => {
-                    if (r.ok) {
-                        const created = await r.json();
-                        item.dataset.backendId = created.id;
-                        persistedAccounts.set(created.id, item);
-                    }
-                })
-            );
-        }
+        return { item, name, role, avatar_b64 };
     });
 
-    if (!hasAdmin) {
+    if (accounts.some(account => account === null)) return;
+    if (!accounts.some(account => account.role === 'admin')) {
         showTooltip(addAccountBtn, 'At least one admin account is required');
-        valid = false;
+        return;
     }
 
-    if (!valid) return;
-
+    saveAccountsBtn.disabled = true;
     try {
-        await Promise.all(upsertPromises);
-    } catch (e) {
-        console.warn('Some account saves failed:', e);
+        if (!(await saveServerName())) return;
+        const headers = {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${access_token}`
+        };
+        for (const { item, ...account } of accounts) {
+            const id = item.dataset.backendId;
+            const response = await fetch(`${BACKEND}/setup/accounts/${id || 'create'}`, {
+                method: id ? 'PATCH' : 'POST',
+                headers,
+                body: JSON.stringify(account)
+            });
+            if (!response.ok) throw new Error('Unable to save accounts');
+            const saved = await response.json();
+            item.dataset.backendId = saved.id;
+            persistedAccounts.set(saved.id, item);
+        }
+        const response = await fetch(`${BACKEND}/setup/complete`, { method: 'POST', headers });
+        if (!response.ok) throw new Error('Unable to complete setup');
+        goToStep(5);
+    } catch (error) {
+        showTooltip(saveAccountsBtn, error.message);
+    } finally {
+        saveAccountsBtn.disabled = false;
     }
-
-    goToStep(5);
 }
 
 async function restoreSetupState() {
@@ -485,7 +460,7 @@ async function restoreSetupState() {
 
         const state = await res.json();
         gotSetupStateFromHttp = true;
-        goToStep(state.current_step);
+        goToStep(state.completed ? 5 : Math.min(state.current_step, 3));
     } catch (e) {}
 }
 
@@ -502,5 +477,53 @@ function validatePassword() {
         showTooltip(passwordInput, 'Password must be at least 8 characters long');
     } else {
         savePasswordBtn.disabled = true;
+    }
+}
+
+async function loadServerName() {
+    try {
+        const initialName = serverNameInput.value;
+        const response = await fetch(`${BACKEND}/setup/server`, {
+            headers: { 'Authorization': `Bearer ${access_token}` }
+        });
+
+        if (!response.ok) return;
+
+        const server = await response.json();
+
+        if (serverNameInput.value === initialName) serverNameInput.value = server?.name || 'OmniPlayr';
+    } catch (error) {
+        console.error('Failed to load server name', error);
+    }
+}
+
+async function saveServerName() {
+    const name = serverNameInput.value.trim();
+
+    if (!name || new TextEncoder().encode(name).length > 63) {
+        showTooltip(serverNameInput, 'Enter a valid server name');
+        return false;
+    }
+
+    try {
+        const response = await fetch(`${BACKEND}/setup/server`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${access_token}`
+            },
+            body: JSON.stringify({ name })
+        });
+
+        if (!response.ok) {
+            const data = await response.json();
+            showTooltip(serverNameInput, data.detail || 'Unable to save server name');
+            return false;
+        }
+
+        return true;
+    } catch (error) {
+        showTooltip(serverNameInput, 'Unable to connect to the server');
+        return false;
     }
 }

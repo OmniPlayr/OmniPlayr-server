@@ -28,6 +28,8 @@ SCHEMA = {
     },
     "server": {
         "id": "INT PRIMARY KEY DEFAULT 1",
+        "name": "VARCHAR(255) NOT NULL DEFAULT 'OmniPlayr'",
+        "uuid": "UUID NOT NULL DEFAULT gen_random_uuid()",
         "password": "VARCHAR(255)",
         "pass_https": "BOOLEAN NOT NULL DEFAULT FALSE",
         "created_at": "TIMESTAMPTZ NOT NULL DEFAULT NOW()"

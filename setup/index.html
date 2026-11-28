@@ -88,16 +88,30 @@
             </div>
         </div>
 
-        <div class="setup-part" id="step-5" data-description="Create your account">
-            <h1 class="setup-title">Create your account</h1>
-            <p class="setup-description">Create one or more accounts. At least one must be an admin.</p>
+        <div class="setup-part" id="step-5" data-description="Configure your server">
+            <h1 class="setup-title">Configure your server</h1>
+            <p class="setup-description">Name your server and create at least one admin account.</p>
             <div class="steps-overview"></div>
+            <div class="server-name-wrap">
+                <label class="setup-text" for="server-name-input">Server name</label>
+                <input
+                    type="text"
+                    id="server-name-input"
+                    class="server-name-input"
+                    maxlength="63"
+                    value="OmniPlayr"
+                    aria-describedby="server-name-description"
+                >
+                <p class="server-name-description" id="server-name-description">
+                    This name identifies your server in OmniPlayr Companion.
+                </p>
+            </div>
             <div class="accounts-add-list">
                 <p class="setup-text">Accounts</p>
             </div>
             <div class="buttons">
                 <button class="button-secondary" onclick="goToStep(3)">Back</button>
-                <button class="button-primary" onclick="saveAccounts()">Next</button>
+                <button class="button-primary" id="save-accounts-btn" onclick="saveAccounts()">Next</button>
             </div>
         </div>
 

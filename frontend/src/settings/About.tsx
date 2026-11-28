@@ -6,6 +6,7 @@ import toml from 'toml';
 import playerIllustration from '../assets/images/releases/player.svg';
 import api from '../modules/api';
 import { getConfig } from '../modules/config';
+import { closePopup, createPopup } from '../modules/PopupContext';
 import { useReleaseChangelog } from '../ReleaseChangelog';
 import '../styles/settings/About.css';
 
@@ -17,9 +18,6 @@ interface Version {
     month: number;
     bugfix: number;
     safeVersion: string;
-}
-
-interface ServerInfo extends Version {
     branch: string;
 }
 
@@ -35,6 +33,13 @@ interface GithubInfo {
     frontend: Version;
     license: string;
     contributors: Contributor[];
+}
+
+function matchesUpdateBranch(info: GithubInfo | null, branch: string) {
+    const suffix = branch === 'main' ? '-release' : '-dev';
+    return [info?.backend, info?.frontend].every(version =>
+        version?.branch === branch && typeof version.safeVersion === 'string' && version.safeVersion.endsWith(suffix)
+    );
 }
 
 async function fetchGithub(branch: string, signal: AbortSignal): Promise<GithubInfo> {
@@ -56,15 +61,18 @@ async function fetchGithub(branch: string, signal: AbortSignal): Promise<GithubI
         fetchJson('contributors'),
     ]);
 
-    return {
+    const info = {
         backend: JSON.parse(backend),
         frontend: toml.parse(frontend).version.frontend,
         license,
         contributors,
     };
+    if (!matchesUpdateBranch(info, branch)) throw new Error('Update versions belong to different branches');
+    return info;
 }
 
 function isNewer(current: Version, available: Version) {
+    if (available.branch !== current.branch) return true;
     if (available.year !== current.year) return available.year > current.year;
     if (available.month !== current.month) return available.month > current.month;
     return available.bugfix > current.bugfix;
@@ -99,26 +107,27 @@ function About({ updateAvailable, onRefreshCheck }: {
     const { t } = useTranslation();
     const navigate = useNavigate();
     const { version: changelogVersion, open: openChangelog, cover } = useReleaseChangelog({ allowDevPreview: true });
-    const [server, setServer] = useState<ServerInfo | null>(null);
+    const [server, setServer] = useState<Version | null>(null);
     const [github, setGithub] = useState<GithubInfo | null>(null);
     const [githubStale, setGithubStale] = useState(false);
     const [githubLoading, setGithubLoading] = useState(true);
     const [pending, setPending] = useState<'check' | 'install' | null>(null);
     const [updateError, setUpdateError] = useState(false);
 
+    const frontendBranch = getConfig<string>('version.frontend.branch', 'main') ?? 'main';
     const frontend: Version = {
         safeVersion: getConfig<string>('version.frontend.safeVersion', '') ?? '',
         year: getConfig<number>('version.frontend.year', 0) ?? 0,
         month: getConfig<number>('version.frontend.month', 0) ?? 0,
         bugfix: getConfig<number>('version.frontend.bugfix', 0) ?? 0,
+        branch: frontendBranch,
     };
-    const frontendBranch = getConfig<string>('version.frontend.branch', 'main') ?? 'main';
 
     useEffect(() => {
         const controller = new AbortController();
 
         async function loadAbout() {
-            const info = await api('/info/server').catch(() => null) as ServerInfo | null;
+            const info = await api('/info/server').catch(() => null) as Version | null;
             if (controller.signal.aborted) return;
             if (info?.safeVersion) setServer(info);
 
@@ -135,8 +144,8 @@ function About({ updateAvailable, onRefreshCheck }: {
                 if (controller.signal.aborted) return;
                 setGithubStale(true);
                 try {
-                    const cached = localStorage.getItem(cacheKey);
-                    if (cached) setGithub(JSON.parse(cached));
+                    const cached = JSON.parse(localStorage.getItem(cacheKey) ?? 'null') as GithubInfo | null;
+                    if (matchesUpdateBranch(cached, branch)) setGithub(cached);
                 } catch {}
             } finally {
                 if (!controller.signal.aborted) setGithubLoading(false);
@@ -147,8 +156,8 @@ function About({ updateAvailable, onRefreshCheck }: {
         return () => controller.abort();
     }, [frontendBranch]);
 
-    const hasUpdate = updateAvailable || !!(github && (
-        isNewer(frontend, github.frontend) || (server && isNewer(server, github.backend))
+    const hasUpdate = !!(github && (
+        updateAvailable || isNewer(frontend, github.frontend) || (server && isNewer(server, github.backend))
     ));
     let status = 'settings.about.update.up_to_date';
     if (hasUpdate) status = 'settings.about.update.available';
@@ -156,7 +165,6 @@ function About({ updateAvailable, onRefreshCheck }: {
     else if (!server || !github || githubStale) status = 'settings.about.update.status_unknown';
 
     async function handleUpdate(install: boolean) {
-        if (install && !window.confirm(t('settings.about.update.confirm'))) return;
         setPending(install ? 'install' : 'check');
         setUpdateError(false);
         try {
@@ -172,6 +180,27 @@ function About({ updateAvailable, onRefreshCheck }: {
         } finally {
             setPending(null);
         }
+    }
+
+    function confirmUpdate() {
+        const id = 'install-update';
+        createPopup({
+            id,
+            title: t('settings.about.update.title'),
+            content: <p>{t('settings.about.update.confirm')}</p>,
+            close_button: true,
+            buttons: [
+                { label: t('common.cancel'), type: 'secondary', onClick: () => closePopup(id) },
+                {
+                    label: t('settings.about.update.install'),
+                    type: 'primary',
+                    onClick: () => {
+                        closePopup(id);
+                        void handleUpdate(true);
+                    },
+                },
+            ],
+        });
     }
 
     return (
@@ -212,7 +241,7 @@ function About({ updateAvailable, onRefreshCheck }: {
                         <RefreshCw size={16} aria-hidden="true" className={pending === 'check' ? 'about-spinning' : undefined} />
                         {t('settings.about.update.check')}
                     </button>
-                    {hasUpdate && <button type="button" data-type="primary" className="about-button" disabled={pending !== null} onClick={() => void handleUpdate(true)}>
+                    {hasUpdate && <button type="button" data-type="primary" className="about-button" disabled={pending !== null} onClick={confirmUpdate}>
                         {pending === 'install' ? <RefreshCw size={16} aria-hidden="true" className="about-spinning" />
                             : <ArrowDownToLine size={16} aria-hidden="true" />}
                         {t('settings.about.update.install')}

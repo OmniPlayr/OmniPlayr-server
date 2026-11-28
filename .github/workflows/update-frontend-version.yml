@@ -11,14 +11,13 @@ on:
       - '.github/scripts/update-frontend-version.js'
       - '.github/workflows/update-frontend-version.yml'
 
-concurrency:
-  group: version-update-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   update-version:
     if: >-
       github.ref_name != 'main' || github.event.head_commit.message != 'chore: apply parser actions'
+    concurrency:
+      group: frontend-version-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -64,6 +63,9 @@ jobs:
           else
             git add frontend/src/config/version.toml
             git commit -m "chore: update frontend version"
-            git pull --rebase origin ${{ github.ref_name }}
-            git push
+            for attempt in 1 2 3; do
+              git pull --rebase origin "$GITHUB_REF_NAME"
+              if git push; then exit 0; fi
+            done
+            exit 1
           fi

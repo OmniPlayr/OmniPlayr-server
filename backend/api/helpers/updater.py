@@ -79,6 +79,11 @@ def _normalize_version_str(v: str) -> str:
         return v
 
 
+def _safe_version_for_branch(version: str | None, branch: str) -> bool:
+    suffix = "-release" if branch == "main" else "-dev"
+    return isinstance(version, str) and version.endswith(suffix)
+
+
 def _fetch_remote_frontend_info(owner: str, repo: str, branch: str) -> dict:
     url = f"https://raw.githubusercontent.com/{owner}/{repo}/{branch}/frontend/src/config/version.toml"
     log(f"Fetching remote frontend version info from {url!r}", "debug", "updater")
@@ -108,7 +113,7 @@ def _fetch_remote_frontend_info(owner: str, repo: str, branch: str) -> dict:
 
         return {
             "version_tuple": version_tuple,
-            "branch": frontend.get("branch", "main"),
+            "branch": frontend.get("branch"),
             "safe_version": safe_version,
             "safe_version_raw": raw_safe_version,
         }
@@ -116,7 +121,7 @@ def _fetch_remote_frontend_info(owner: str, repo: str, branch: str) -> dict:
     except Exception as e:
         log(f"Failed to fetch remote frontend version: {e}", "error", "updater")
         return {
-            "version_tuple": (0, 0, 0, "main"),
+            "version_tuple": (0, 0, 0),
             "safe_version": "0.0.0",
             "safe_version_raw": "0.0.0",
         }
@@ -196,7 +201,7 @@ def _hard_restart():
 
             update_cmd = (
                 f"cd '{host_compose_dir}' && "
-                f"docker compose build --no-cache backend frontend && "
+                f"docker compose build --no-cache && "
                 f"docker compose down --remove-orphans --timeout 30 && "
                 f"(docker rm -f omniplayr_db omniplayr_frontend omniplayr_backend omniplayr_pgadmin 2>/dev/null || true) && "
                 f"docker compose up -d"
@@ -682,8 +687,17 @@ def check_for_updates(force: bool = False) -> dict:
     log(f"Update check interval: {interval_hours}h", "debug", "updater")
 
     cache = _load_cache()
+    url = _tarball_url(owner, repo, branch)
+    frontend_needs_branch_fix = frontend_current["branch"] != branch
+    cached_backend = _cache_get(cache, "latest_version", 2) if cache else None
+    cached_frontend = _cache_get(cache, "latest_frontend_version", 3) if cache else None
 
-    if not force and cache:
+    if (
+        not force and cache
+        and _cache_get(cache, "tarball_url", 5) == url
+        and _safe_version_for_branch(cached_backend, branch)
+        and _safe_version_for_branch(cached_frontend, branch)
+    ):
         last_checked = _cache_get(cache, "last_checked", 1)
         log(f"Cache found, last_checked={last_checked}", "debug", "updater")
 
@@ -700,11 +714,17 @@ def check_for_updates(force: bool = False) -> dict:
                 log("Cache is fresh, returning cached result", "debug", "updater")
                 return {
                     "current_version": current_version,
-                    "latest_version": _cache_get(cache, "latest_version", 2),
-                    "latest_frontend_version": _normalize_version_str(_cache_get(cache, "latest_frontend_version", 3)),
+                    "latest_version": _normalize_version_str(cached_backend),
+                    "latest_safe_version": cached_backend,
+                    "latest_frontend_version": _normalize_version_str(cached_frontend),
+                    "latest_frontend_safe_version": cached_frontend,
                     "current_frontend_version": current_frontend_version,
-                    "update_available": _cache_get(cache, "update_available", 4),
-                    "tarball_url": _cache_get(cache, "tarball_url", 5),
+                    "update_available": (
+                        _is_newer(_normalize_version_str(cached_backend), current_version)
+                        or frontend_needs_branch_fix
+                        or _parse_version(_normalize_version_str(cached_frontend)) > frontend_current["version_tuple"]
+                    ),
+                    "tarball_url": url,
                     "from_cache": True,
                 }
             else:
@@ -725,9 +745,16 @@ def check_for_updates(force: bool = False) -> dict:
 
     remote_frontend = _fetch_remote_frontend_info(owner, repo, branch)
     log(f"Remote frontend version_tuple={remote_frontend['version_tuple']} safe_version={remote_frontend.get('safe_version')!r}", "debug", "updater")
+    if (
+        remote.get("branch") != branch or remote_frontend.get("branch") != branch
+        or not _safe_version_for_branch(latest_backend_safe, branch)
+        or not _safe_version_for_branch(remote_frontend["safe_version_raw"], branch)
+    ):
+        log(f"Update metadata is incomplete or does not match branch {branch!r}", "warning", "updater")
+        return {"error": "Update versions are not ready for the current branch", "update_available": False}
 
     backend_new = _is_newer(latest_backend, current_version)
-    frontend_new = remote_frontend["version_tuple"] > frontend_current["version_tuple"]
+    frontend_new = frontend_needs_branch_fix or remote_frontend["version_tuple"] > frontend_current["version_tuple"]
     update_available = backend_new or frontend_new
     
     if update_available:
@@ -755,12 +782,11 @@ def check_for_updates(force: bool = False) -> dict:
 
     log(f"Update check result: backend_new={backend_new} frontend_new={frontend_new} update_available={update_available}", "debug", "updater")
 
-    url = _tarball_url(owner, repo, branch)
     release_tag = _release_tag(branch, latest_backend_safe, remote_frontend["safe_version_raw"])
 
     _save_cache(
-        latest_backend,
-        remote_frontend["safe_version"],
+        latest_backend_safe,
+        remote_frontend["safe_version_raw"],
         update_available,
         url,
     )
@@ -1038,6 +1064,8 @@ def apply_update() -> dict:
     if "error" in fresh:
         log(f"Fresh update check failed: {fresh['error']}", "error", "updater")
         return {"error": fresh["error"]}
+    if not fresh["update_available"]:
+        return {"error": "No update is available"}
 
     tarball_url = fresh.get("tarball_url")
     log(f"Tarball URL from fresh check: {tarball_url!r}", "debug", "updater")
@@ -1107,6 +1135,17 @@ def apply_update() -> dict:
 
             source_root = next(extract_path.iterdir())
             log(f"Extracted source root: {source_root}", "debug", "updater")
+
+            archived_backend = json.loads((source_root / "backend/config.json").read_text(encoding="utf-8"))
+            archived_frontend = tomllib.loads(
+                (source_root / "frontend/src/config/version.toml").read_text(encoding="utf-8")
+            )["version"]["frontend"]
+            if (
+                archived_backend.get("branch") != branch or archived_frontend.get("branch") != branch
+                or archived_backend.get("safeVersion") != fresh["latest_safe_version"]
+                or archived_frontend.get("safeVersion") != fresh["latest_frontend_safe_version"]
+            ):
+                return {"error": "Update files changed during the check. Check again before installing."}
 
             with open(source_root / ".gitattributes", "w") as ga:
                 ga.write("* text=auto\n")

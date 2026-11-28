@@ -26,10 +26,10 @@ services:
       - ./frontend:/files
 
   backend-init:
-      image: alpine
-      command: sh -c "[ -d /files/config.local.json ] && rm -rf /files/config.local.json; touch /files/config.local.json"
-      volumes:
-        - ./backend:/files
+    image: alpine
+    command: sh -c "[ -d /files/config.local.json ] && rm -rf /files/config.local.json; touch /files/config.local.json"
+    volumes:
+      - ./backend:/files
 
   backend:
     build: ./backend
@@ -47,6 +47,7 @@ services:
       - ./backend/plugins:/app/plugins
       - ./:/compose
       - ./backend/config.local.json:/app/config.local.json
+      - discovery_data:/discovery
     environment:
       - DATABASE_URL=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       - HOST_COMPOSE_DIR=${PWD}
@@ -73,3 +74,18 @@ services:
     ports:
       - "5432:5432"
     restart: unless-stopped
+
+  discovery:
+    build:
+      context: ./discovery
+      dockerfile: Dockerfile
+    network_mode: host
+    volumes:
+      - discovery_data:/discovery:ro
+    depends_on:
+      - backend
+      - frontend
+    restart: unless-stopped
+
+volumes:
+  discovery_data:

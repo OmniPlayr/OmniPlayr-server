@@ -113,3 +113,6 @@ backend/certs/
 
 # user storage
 user_storage/
+
+# Discovery Data
+discovery_data/

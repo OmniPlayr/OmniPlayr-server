@@ -280,8 +280,8 @@ function AppShell() {
 
     const checkUpdates = async () => {
         const result = await api('/update/check?force=true') as { error?: string; update_available?: boolean };
-        if (result.error) throw new Error(result.error);
         setUpdateAvailable(!!result.update_available);
+        if (result.error) throw new Error(result.error);
     };
 
     const [navHistory, setNavHistory] = useState<string[]>([location.pathname]);
@@ -291,7 +291,7 @@ function AppShell() {
         if (!isAuth || !accountId) return;
 
         api("check_update").then((res: any) => {
-            if (res?.update_available) setUpdateAvailable(true);
+            setUpdateAvailable(!!res?.update_available);
         }).catch(() => {});
 
         const initializePluginsAndPlayer = async (sm: boolean) => {

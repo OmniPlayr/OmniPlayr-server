@@ -94,13 +94,24 @@ if (versionData.year !== currentYear || versionData.month !== currentMonth) {
 
 if (branch === 'main') {
   const previousCommit = process.env.OMNIPLAYR_PREVIOUS_COMMIT;
-  const previousVersion = previousCommit && /^[a-f0-9]{40}$/i.test(previousCommit) && !/^0+$/.test(previousCommit)
-    ? parseToml(execFileSync('git', ['show', `${previousCommit}:frontend/src/config/version.toml`], {
+  let previousVersion = versionData;
+  if (previousCommit && /^[a-f0-9]{40}$/i.test(previousCommit) && !/^0+$/.test(previousCommit)) {
+    const versionPath = 'frontend/src/config/version.toml';
+    const git = (...args) => execFileSync('git', args, {
       cwd: path.join(__dirname, '../..'),
       encoding: 'utf-8',
-    })).version.frontend
-    : versionData;
-  bugfix = previousVersion.branch === 'main' && previousVersion.year === currentYear && previousVersion.month === currentMonth
+    });
+    const revisions = git('log', '--first-parent', '--format=%H', previousCommit, '--', versionPath).trim().split(/\s+/);
+    previousVersion = undefined;
+    for (const revision of revisions.filter(Boolean)) {
+      const candidate = parseToml(git('show', `${revision}:${versionPath}`)).version?.frontend;
+      if (candidate?.branch === 'main' && candidate.safeVersion?.endsWith('-release')) {
+        previousVersion = candidate;
+        break;
+      }
+    }
+  }
+  bugfix = previousVersion?.branch === 'main' && previousVersion.year === currentYear && previousVersion.month === currentMonth
     ? previousVersion.bugfix + 1
     : 0;
   config.version.frontend.safeVersion = `${currentYear}.${currentMonth}.${bugfix}-release`;
