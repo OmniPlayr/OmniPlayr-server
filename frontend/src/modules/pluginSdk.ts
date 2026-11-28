@@ -2,6 +2,10 @@ export { default as api } from './api';
 export type ApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS' | string;
 export type ApiParams = Record<string, string | number | boolean | null | undefined>;
 export type ApiBody = object;
+
+console.log('[pluginSdk.ts loaded]', import.meta.url);
+console.trace('[pluginSdk.ts load trace]');
+
 export interface ApiError extends Error {
     status: number;
 }
@@ -41,21 +45,24 @@ export type {
 export { closePopup, createPopup, goBackPopup } from './PopupContext';
 export type { Popup, PopupButton } from './PopupContext';
 import { getVolumeStorage as getCoreVolumeStorage } from './player';
-/**
- * Return the Storage object OmniPlayr uses for volume persistence, or null when volume persistence is disabled.
- */
 export function getVolumeStorage(): Storage | null {
     return getCoreVolumeStorage();
 }
 export { player, playSong } from './player';
 export type {
+    AudioOutputDevice,
+    AudioOutputPlaybackRequest,
+    AudioOutputPlugin,
+    AudioOutputPluginCallbacks,
     QueueItem,
+    RegisteredAudioOutputDevice,
     RepeatMode,
     SourcePlugin,
     TrackMetadata,
 } from './player';
 export {
     emit,
+    getInfoBars,
     getPluginsMenuItems,
     getRoutes,
     getTab,
@@ -63,15 +70,22 @@ export {
     getTabs,
     hasFrontendPlugin,
     modify,
+    notifyPluginsLoaded,
     on,
     onPluginsLoaded,
     registerPluginsMenuItem,
+    registerPlayerAction,
     registerRoute,
     registerTab,
+    registerInfobar,
+    toggleInfoBar,
+    currentInfobar,
 } from './plugins';
 export type {
     PluginConfig,
     PluginMenuItem,
+    PlayerAction,
+    PlayerActionContext,
     PluginRoute,
     PluginTab,
 } from './plugins';

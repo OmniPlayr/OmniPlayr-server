@@ -163,12 +163,33 @@ def mark_read(notification_id: int, account_id: int) -> bool:
     with get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "UPDATE notifications SET read = TRUE WHERE id = %s AND account_id = %s RETURNING id",
+                "UPDATE notifications SET read = TRUE WHERE id = %s AND account_id = %s AND read = FALSE RETURNING id",
                 (notification_id, account_id),
             )
             result = cur.fetchone()
         conn.commit()
     return result is not None
+
+
+def mark_all_read(account_id: int) -> list[int]:
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE notifications SET read = TRUE WHERE account_id = %s AND read = FALSE RETURNING id",
+                (account_id,),
+            )
+            ids = [row["id"] for row in cur.fetchall()]
+        conn.commit()
+    return ids
+
+
+def clear_notifications(account_id: int) -> list[int]:
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM notifications WHERE account_id = %s RETURNING id", (account_id,))
+            ids = [row["id"] for row in cur.fetchall()]
+        conn.commit()
+    return ids
 
 
 def delete_notification(notification_id: int, account_id: int) -> bool:
@@ -214,6 +235,31 @@ async def notify(
     )
     log(f"Notification sent to account_id={account_id}: {title!r}", "debug", "notifications")
     return row
+
+
+async def push_frontend_event(account_id: int, event: str, data: dict | None = None) -> None:
+    """Push a transient frontend event over the existing account websocket."""
+    await manager.send_to_user(
+        account_id,
+        {
+            "type": "frontend_event",
+            "event": event,
+            "data": data or {},
+        },
+    )
+
+
+def push_frontend_event_sync(account_id: int, event: str, data: dict | None = None) -> None:
+    """Schedule or run transient frontend-event delivery from synchronous code."""
+    coro = push_frontend_event(account_id, event, data)
+    try:
+        loop = asyncio.get_running_loop()
+        loop.create_task(coro)
+    except RuntimeError:
+        if _main_loop is not None:
+            asyncio.run_coroutine_threadsafe(coro, _main_loop)
+        else:
+            asyncio.run(coro)
 
 
 async def notify_once(

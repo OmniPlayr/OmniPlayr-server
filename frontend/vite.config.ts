@@ -9,14 +9,22 @@ function isSplitLocalFrontendImporter(importer?: string): boolean {
   return /\/src\/local-(?:frontend-)?plugins\/.+\/frontend\//.test(normalised)
 }
 
+function isLocalPluginCss(file: string): boolean {
+  const normalised = file.replaceAll('\\', '/')
+  return /\/src\/local-(?:frontend-)?plugins\/.+\.css$/.test(normalised)
+}
+
 const coreImportPattern = /^\.\.\/\.\.\/(modules|i18n|assets|styles|config)(\/.*)?$/
 
 export default defineConfig({
   resolve: {
-    preserveSymlinks: true,
-    alias: {
-      '@omniplayr/plugins': path.resolve(__dirname, 'src/modules/pluginSdk.ts'),
-    },
+      preserveSymlinks: false,
+      alias: [
+          {
+              find: /^@omniplayr\/plugins$/,
+              replacement: path.resolve(__dirname, 'src/modules/pluginSdk.ts'),
+          },
+      ],
   },
   plugins: [
     react(),
@@ -37,7 +45,7 @@ export default defineConfig({
       buildStart() {
         const dirNames = process.env.NODE_ENV === 'production'
           ? ['plugins']
-          : ['plugins', 'local-plugins', 'local-frontend-plugins']
+          : ['plugins', 'local-plugins']
         for (const dirName of dirNames) {
           const dir = path.resolve(__dirname, 'src', dirName)
           if (!fs.existsSync(dir)) {
@@ -46,8 +54,26 @@ export default defineConfig({
         }
       },
     },
+    {
+      name: 'local-plugin-css-hmr',
+      apply: 'serve',
+      handleHotUpdate(ctx) {
+        if (!isLocalPluginCss(ctx.file)) {
+          return
+        }
+
+        return ctx.modules
+      },
+    },
   ],
   server: {
-    allowedHosts: true
+    allowedHosts: true,
+    watch: {
+      atomic: 500,
+      awaitWriteFinish: {
+        stabilityThreshold: 250,
+        pollInterval: 50,
+      },
+    },
   }
 })

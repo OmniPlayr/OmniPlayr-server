@@ -11,6 +11,7 @@ const CERT_FILE = path.join(CERT_DIR, 'frontend.crt');
 const KEY_FILE = path.join(CERT_DIR, 'frontend.key');
 const CA_FILE = path.join(CERT_DIR, 'ca.crt');
 const CA_KEY_FILE = path.join(CERT_DIR, 'ca.key');
+const FATAL_STATE_FILE = process.env.FATAL_STATE_FILE || '/app/logs/backend-fatal.json';
 
 function ensureCerts() {
     if (fs.existsSync(CERT_FILE) && fs.existsSync(KEY_FILE)) return;
@@ -34,24 +35,118 @@ function ensureCerts() {
     console.log('Frontend certificate generated');
 }
 
+function response(status, statusText, headers, body) {
+    const payload = Buffer.isBuffer(body) ? body : Buffer.from(body);
+    const lines = [
+        `HTTP/1.1 ${status} ${statusText}`,
+        `Content-Length: ${payload.length}`,
+        ...Object.entries(headers).map(([name, value]) => `${name}: ${value}`),
+        '',
+        '',
+    ];
+    return Buffer.concat([Buffer.from(lines.join('\r\n')), payload]);
+}
+
+function serveFatalState(src) {
+    try {
+        const body = fs.existsSync(FATAL_STATE_FILE)
+            ? fs.readFileSync(FATAL_STATE_FILE)
+            : Buffer.from(JSON.stringify({ active: false }));
+        src.end(response(200, 'OK', {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-store',
+        }, body));
+    } catch (err) {
+        src.end(response(500, 'Internal Server Error', {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-store',
+        }, JSON.stringify({
+            active: false,
+            error: err.message,
+        })));
+    }
+}
+
+function proxyRequest(src, firstChunk) {
+    src.pause();
+
+    const dst = net.createConnection({ port: VITE_PORT, host: '127.0.0.1' }, () => {
+        dst.write(firstChunk);
+        src.pipe(dst);
+        dst.pipe(src);
+        src.resume();
+    });
+
+    src.on('error', () => dst.destroy());
+    dst.on('error', () => src.destroy());
+}
+
+function handleHttpStream(src, initialChunk = null) {
+    let buffered = initialChunk || Buffer.alloc(0);
+
+    function processChunk(chunk) {
+        if (chunk.length) {
+            buffered = Buffer.concat([buffered, chunk]);
+        }
+
+        const firstLineEnd = buffered.indexOf('\r\n');
+
+        if (firstLineEnd === -1 && buffered.length < 8192) {
+            return;
+        }
+
+        src.off('data', processChunk);
+        src.pause();
+
+        const firstLine = buffered
+            .toString('latin1', 0, Math.min(buffered.length, 8192))
+            .split('\r\n')[0] || '';
+
+        const [, requestPath] = firstLine.match(/^[A-Z]+\s+([^\s]+)\s+HTTP\/\d(?:\.\d)?$/) || [];
+        const cleanPath = requestPath?.split('?')[0];
+
+        if (cleanPath === '/omniplayr-fatal-state.json') {
+            serveFatalState(src);
+            return;
+        }
+
+        proxyRequest(src, buffered);
+    }
+
+    src.on('data', processChunk);
+
+    if (buffered.length) {
+        processChunk(Buffer.alloc(0));
+    } else {
+        src.resume();
+    }
+}
+
 function handle(conn) {
     conn.once('readable', () => {
         const peek = conn.read(1);
-        if (!peek) { conn.destroy(); return; }
+
+        if (!peek) {
+            conn.destroy();
+            return;
+        }
 
         const isTLS = peek[0] === 0x16;
-        conn.unshift(peek);
 
-        const src = isTLS
-            ? new tls.TLSSocket(conn, { isServer: true, cert, key })
-            : conn;
+        if (isTLS) {
+            conn.unshift(peek);
 
-        const dst = net.createConnection({ port: VITE_PORT, host: '127.0.0.1' });
+            const src = new tls.TLSSocket(conn, {
+                isServer: true,
+                cert,
+                key,
+            });
 
-        src.pipe(dst);
-        dst.pipe(src);
-        src.on('error', () => dst.destroy());
-        dst.on('error', () => src.destroy());
+            handleHttpStream(src);
+            return;
+        }
+
+        handleHttpStream(conn, peek);
     });
 }
 

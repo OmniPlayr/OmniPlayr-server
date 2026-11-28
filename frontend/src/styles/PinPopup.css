@@ -1,0 +1,138 @@
+.pin-popup {
+    width: 100dvw;
+    height: 100dvh;
+    background-color: rgba(0, 0, 0, 0.5);
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 9999;
+    backdrop-filter: blur(5px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.pin-popup-content,
+.pin-popup-password,
+.pin-popup-pin {
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    height: 45%;
+}
+
+.pin-popup-overlay-text {
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--clr-text-a30);
+}
+
+.pin-popup-overlay-title {
+    font-size: 40px;
+    font-weight: 600;
+    margin-top: 10px;
+}
+
+.pin-popup-overlay-title,
+.pin-popup-overlay-text {
+    text-align: center;
+}
+
+.pin-popup-length {
+    margin-top: 12px;
+    padding: 6px 10px;
+    border: 1px solid var(--clr-popup-a50);
+    border-radius: 8px;
+    background: var(--clr-popup-a10);
+    color: var(--clr-text-a0);
+}
+
+.pin-popup-input {
+    width: 100%;
+    padding: 10px;
+    border-radius: 5px;
+    font-size: 16px;
+    height: 100%;
+}
+
+.pin-popup-input-container {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    justify-content: center;
+    margin-top: 20px;
+    width: 100%;
+}
+
+.pin-popup-button {
+    background-color: var(--clr-surface-a10);
+    border: 1px solid var(--clr-surface-a50);
+    color: var(--clr-text-a0);
+    border-radius: 9px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding: 10px;
+    cursor: pointer;
+    transition: background-color 0.2s ease-in-out, border-color 0.2s ease-in-out;
+}
+
+.pin-popup-button:hover {
+    background-color: var(--clr-surface-a30);
+    border-color: var(--clr-surface-a50);
+}
+
+.pin-popup-button-icon {
+    margin: 0px;
+    width: 24px;
+    height: 20px;
+}
+
+.pin-popup-pin-code-input {
+    width: clamp(38px, 12vw, 50px);
+    height: clamp(48px, 14vw, 60px);
+    min-width: 0;
+    border-radius: 10px;
+    border: 2px solid var(--clr-popup-a50);
+    font-size: clamp(16px, 4vw, 22px);
+    text-align: center;
+    box-sizing: border-box;
+}
+
+.pin-popup-pin-code-group {
+    display: flex;
+    flex-direction: row;
+    gap: clamp(6px, 2vw, 10px);
+    margin-top: 10px;
+    margin-bottom: 10px;
+    max-width: 100%;
+    flex-wrap: nowrap;
+    justify-content: center;
+}
+
+.pin-popup-close {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    border-radius: 50%;
+    padding: 10px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--clr-popup-a10);
+    border: 1px solid var(--clr-popup-a30);
+}
+
+.pin-popup-close:hover {
+    background-color: var(--clr-popup-a20);
+    border: 1px solid var(--clr-popup-a40);
+}
+
+.pin-popup-error {
+    color: var(--clr-danger-a0);
+    font-weight: 600;
+}

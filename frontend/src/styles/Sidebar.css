@@ -1,13 +1,16 @@
-.sidebar {
-    width: 300px;
-    min-width: 300px;
-    height: 100%;
-    background-color: var(--clr-popup-a0);
-    padding: var(--pd-dash-component);
-    border-radius: var(--br-dash-component);
-    display: flex;
-    flex-direction: column;
-    border: 1px solid var(--clr-popup-a30);
+@layer base {
+    .sidebar {
+        padding: 0px !important;
+        width: 300px;
+        min-width: 300px;
+        height: 100%;
+        background-color: var(--clr-popup-a0);
+        padding: var(--pd-dash-component);
+        border-radius: var(--br-dash-component);
+        display: flex;
+        flex-direction: column;
+        border: 1px solid var(--clr-popup-a30);
+    }
 }
 
 .sidebar-header {
@@ -16,8 +19,9 @@
     justify-content: space-between;
     align-items: center;
     user-select: none;
-    padding-bottom: 5px;
     box-shadow: 0px 12px 15px -10px rgba(0, 0, 0, 0.2);
+    padding: 15px;
+    padding-bottom: 5px;
 }
 
 .sidebar-title {
@@ -26,13 +30,54 @@
     font-weight: 600;
 }
 
+.sidebar-version {
+    background-color: var(--clr-popup-a10);
+    padding: 5px 10px;
+    font-size: 12px;
+    border-radius: 10px;
+    text-transform: uppercase;
+    font-weight: 600;
+    color: var(--clr-text-a50);
+    cursor: pointer;
+    transition: background-color 0.2s ease-in-out;
+}
+
+.sidebar-version:hover {
+    background-color: var(--clr-popup-a20);
+}
+
+.sidebar-shortcut {
+    background-color: var(--clr-popup-a10);
+    padding: 5px 10px;
+    font-size: 12px;
+    border-radius: 10px;
+    text-transform: uppercase;
+    font-weight: 600;
+    color: var(--clr-text-a50);
+    margin-left: auto;
+    transition: background-color 0.2s ease-in-out;
+}
+
+.sidebar-tab:has(.update-badge) .sidebar-shortcut {
+    margin-left: 0px;
+}
+
+.sidebar-tab.active .sidebar-shortcut {
+    background-color: var(--clr-popup-a20);
+}
+
+.sidebar-tab.active:hover .sidebar-shortcut {
+    background-color: var(--clr-popup-a10);
+}
+
 .sidebar-footer {
     margin-top: auto;
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding-top: 5px;
     box-shadow: 0px -12px 15px -10px rgba(0, 0, 0, 0.2);
+    padding: 15px;
+    padding-top: 5px;
 }
 
 .sidebar-user {
@@ -122,14 +167,6 @@
 .sidebar-tab:hover {
     background-color: var(--clr-popup-a20);
     border: 1px solid var(--clr-popup-a30);
-}
-
-.sidebar-dev {
-    color: var(--clr-text-a30);
-    font-size: 12px;
-    padding-top: 5px;
-    user-select: none;
-    cursor: pointer;
 }
 
 .user-switch-account {
@@ -268,6 +305,7 @@
     align-items: center;
     justify-content: center;
     margin-left: auto;
+    flex-shrink: 0;
 }
 
 .dev-popup {

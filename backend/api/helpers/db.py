@@ -3,6 +3,7 @@ import os
 import re
 import psycopg2
 import psycopg2.pool
+import threading
 from psycopg2.extras import RealDictCursor
 from contextlib import contextmanager
 from api.helpers.userwarn import user_warn
@@ -10,13 +11,13 @@ from api.helpers.log import log
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgres://postgres:password@db:5432/omniplayr")
 
-# This initializes the database, and will make sure all the tables exist, so if you update your server it will always keep working
-# So any changes you make to the database should be done here
+# These schema definitions also drive migrations for existing installations.
 SCHEMA = {
     "accounts": {
         "id": "SERIAL PRIMARY KEY",
         "name": "VARCHAR(255) NOT NULL",
         "password": "VARCHAR(255) DEFAULT NULL",
+        "pin_length": "INT DEFAULT NULL",
         "nickname": "VARCHAR(255) DEFAULT NULL",
         "about": "TEXT DEFAULT NULL",
         "role": "VARCHAR(50) NOT NULL DEFAULT 'user'",
@@ -88,10 +89,29 @@ SCHEMA = {
         "account_id": "INT NOT NULL",
         "code": "VARCHAR(255) NOT NULL",
         "created_at": "TIMESTAMPTZ NOT NULL DEFAULT NOW()"
+    },
+    "current_playback": {
+        "id": "SERIAL PRIMARY KEY",
+        "account_id": "INT NOT NULL",
+        "song_id": "VARCHAR(255) NOT NULL",
+        "source_type": "VARCHAR(255) NOT NULL",
+        "device_identifier": "TEXT",
+        "device_ip": "VARCHAR(255)",
+        "device_type": "VARCHAR(255)",
+        "device_label": "TEXT",
+        "playback_metadata": "JSONB DEFAULT NULL",
+        "song_metadata": "JSONB DEFAULT NULL",
+        "expires_at": "TIMESTAMPTZ",
+        "playback_status": "VARCHAR(255) NOT NULL DEFAULT 'paused'",
+        "created_at": "TIMESTAMPTZ NOT NULL DEFAULT NOW()",
+        "updated_at": "TIMESTAMPTZ NOT NULL DEFAULT NOW()"
     }
 }
 
 _pool: psycopg2.pool.ThreadedConnectionPool | None = None
+_max_connections = max(int(os.getenv("DATABASE_POOL_MAX", "10")), 2)
+_connection_slots = threading.BoundedSemaphore(_max_connections)
+_connection_wait_seconds = max(float(os.getenv("DATABASE_POOL_WAIT_SECONDS", "15")), 0.1)
 
 
 def _close_pool() -> None:
@@ -109,7 +129,7 @@ def _get_pool() -> psycopg2.pool.ThreadedConnectionPool:
         log("Creating database connection pool", "debug", "db")
         _pool = psycopg2.pool.ThreadedConnectionPool(
             minconn=2,
-            maxconn=10,
+            maxconn=_max_connections,
             dsn=DATABASE_URL,
             cursor_factory=RealDictCursor,
         )
@@ -119,7 +139,17 @@ def _get_pool() -> psycopg2.pool.ThreadedConnectionPool:
 @contextmanager
 def get_conn():
     pool = _get_pool()
-    conn = pool.getconn()
+    if not _connection_slots.acquire(timeout=_connection_wait_seconds):
+        raise psycopg2.pool.PoolError(
+            f"Timed out waiting {_connection_wait_seconds:g}s for a database connection"
+        )
+
+    try:
+        conn = pool.getconn()
+    except Exception:
+        _connection_slots.release()
+        raise
+
     log("Acquired connection from pool", "debug", "db")
     try:
         yield conn
@@ -128,9 +158,9 @@ def get_conn():
         raise
     finally:
         pool.putconn(conn)
+        _connection_slots.release()
         log("Released connection back to pool", "debug", "db")
 
-# This checks if the sql is safe, because we dont want sql injection
 def is_safe_sql_identifier(name):
     result = re.match(r'^[a-zA-Z_][a-zA-Z0-9_]*$', name) is not None
     if not result:
@@ -325,7 +355,23 @@ def init_db():
                                     cur.execute("ROLLBACK TO SAVEPOINT not_null_drop")
                                     log(f"Failed to drop NOT NULL on {table}.{col}: {e}", "error")
 
-            # This makes sure there is something in the setup_state table
+            cur.execute("""
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1
+                        FROM pg_constraint
+                        WHERE conname = 'accounts_pin_length_check'
+                          AND conrelid = 'accounts'::regclass
+                    ) THEN
+                        ALTER TABLE accounts
+                        ADD CONSTRAINT accounts_pin_length_check
+                        CHECK (pin_length IS NULL OR pin_length IN (4, 6));
+                    END IF;
+                END
+                $$;
+            """)
+
             log("Ensuring setup_state default row exists", "debug", "db")
             cur.execute("""
                 INSERT INTO setup_state (id, current_step, completed)

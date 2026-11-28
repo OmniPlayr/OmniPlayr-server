@@ -90,13 +90,64 @@
     "settings.tab.people.other": "Andere mensen",
     "settings.tab.people.other.desc": "Andere accounts beheren",
 
+    "settings.tab.devoptions": "Opties voor ontwikkelaars",
+    "settings.tab.devoptions.desc": "Geavanceerde instellingen voor ontwikkelaars",
+
+    "settings.devoptions.show_info_tabs": "Infotabs weergeven",
+    "settings.devoptions.show_info_tabs.desc": "Toon ingeschakelde ontwikkelaarsinformatie als versleepbare tabs en vensters.",
+    "settings.devoptions.info_tabs.title": "Infotabs",
+    "settings.devoptions.info_tabs.desc": "Kies welke ontwikkelaarsinformatievensters zichtbaar mogen zijn tijdens het gebruik van OmniPlayr.",
+    "settings.devoptions.audio_info": "Audio-informatie",
+    "settings.devoptions.audio_info.desc": "Toon live audioniveaus, pieken, frequenties en opnamediagnose.",
+    "settings.devoptions.network_info": "Netwerkinformatie",
+    "settings.devoptions.network_info.desc": "Toon requesttimings, overdrachtstotalen, snelheden en netwerkactiviteit voor deze sessie.",
+    "settings.devoptions.console_info": "Console",
+    "settings.devoptions.console_info.desc": "Toon consolelogs, waarschuwingen, fouten en debugberichten.",
+    "settings.devoptions.playback_data": "Afspeel Data",
+    "settings.devoptions.playback_data.desc": "Simuleer of pas afspeel data aan.",
+
     // --- End settings translations
+
+    // --- Start developer info translations
+    "developer.info.window.minimize": "Minimaliseren",
+    "developer.info.audio.title": "Audio-informatie",
+    "developer.info.audio.start_capture": "Tabopname starten",
+    "developer.info.audio.stop_capture": "Opname stoppen",
+    "developer.info.audio.reset_peaks": "Pieken resetten",
+    "developer.info.audio.error.no_track": "Geen audiospoor vastgelegd. Zorg dat \"Tabaudio delen\" is aangevinkt.",
+    "developer.info.audio.error.start_failed": "Kon tabopname niet starten.",
+    "developer.info.audio.band.overall": "Totaal",
+    "developer.info.audio.band.bass": "Bas",
+    "developer.info.audio.band.mid": "Midden",
+    "developer.info.audio.band.treble": "Treble",
+    "developer.info.audio.level": "{{band}} niveau (dBFS): {{value}} dB",
+    "developer.info.audio.peak": "{{band}} piek (dBFS): {{value}} dB",
+    "developer.info.audio.average_frequency": "Gemiddelde frequentie: {{value}} Hz",
+    "developer.info.audio.average_level": "Gemiddeld spectrumniveau (dBFS): {{value}} dB",
+    "developer.info.audio.dominant_frequency": "Dominante frequentie: {{value}} Hz",
+    "developer.info.audio.dominant_level": "Dominant niveau (dBFS): {{value}} dB",
+    "developer.info.audio.rms_level": "RMS-niveau (dBFS): {{value}} dB",
+    "developer.info.audio.sample_rate": "Samplefrequentie: {{value}} Hz",
+    "developer.info.audio.fft_size": "FFT-grootte: {{value}}",
+    "developer.info.audio.bin_resolution": "Binresolutie: {{value}} Hz",
+    "developer.info.network.title": "Netwerkinformatie",
+    "developer.info.network.total_requests": "Totaal aantal requests: {{value}}",
+    "developer.info.network.failed_requests": "Mislukte requests: {{value}}",
+    "developer.info.network.received": "Ontvangen: {{value}}",
+    "developer.info.network.sent": "Verzonden: {{value}}",
+    "developer.info.network.download_speed": "Gemiddelde download: {{value}}",
+    "developer.info.network.upload_speed": "Gemiddelde upload: {{value}}",
+    "developer.info.network.empty": "Nog geen requests vastgelegd.",
+    "developer.info.console.title": "Console",
+    "developer.info.console.clear": "Console wissen",
+    "developer.info.console.empty": "Nog geen consoleberichten vastgelegd.",
+    // --- End developer info translations
 
     // --- Start sidebar translations
 
     "sidebar.tab.home": "Startpagina",
     "sidebar.tab.settings": "Instellingen",
-    "sidebar.devmode": "Ontwikkelaarsmodus",
+    "sidebar.development": "Dev",
 
     // --- End sidebar translations
 
@@ -115,6 +166,19 @@
     "notifications.title": "Meldingen",
     "notifications.empty": "Het is hier een beetje leeg...",
     "notifications.delete": "Verwijderen",
+    "notifications.read_all": "Alles markeren als gelezen",
+    "notifications.clear_all": "Alles wissen",
+    "notifications.clear_all_confirm": "Wil je alle meldingen van je account verwijderen?",
+    "notifications.open_link": "Link openen",
+    "notifications.show_older": "Oudere meldingen tonen",
+    "changelog.title": "Wat is er nieuw?",
+    "changelog.github": "Bekijk deze release op GitHub",
+    "changelog.current": "Huidige wijzigingen bekijken",
+    "settings.about.version.title": "Geïnstalleerde versies",
+    "settings.about.update.status_unknown": "Updatestatus niet beschikbaar",
+    "settings.about.update.confirm": "De server wordt opnieuw gestart om de update te installeren. Doorgaan?",
+    "settings.about.update.failed": "Het updateverzoek is mislukt. Probeer het opnieuw.",
+    "settings.about.github_unavailable": "Kon de gegevens van GitHub niet laden.",
 
     // --- End notifications translations
 
@@ -125,10 +189,13 @@
     "login.subtitle": "Voer het serverwachtwoord in om door te gaan",
     "login.button": "Inloggen",
     
-    "login.password.popup.title": "Voer wachtwoord in",
-    "login.password.popup.text": "Om door te gaan, voer het wachtwoord van je account in.",
+    "login.password.popup.title": "Voer je wachtwoord in om dit profiel te ontgrendelen.",
+    "login.password.popup.text": "Profielvergrendeling is momenteel actief.",
     "login.password.popup.placeholder": "Wachtwoord",
     "login.password.popup.button": "Inloggen",
+
+    "login.pin.popup.title": "Voer je pincode in om dit profiel te ontgrendelen.",
+    "login.pin.popup.text": "Profielvergrendeling is momenteel actief.",
 
     "login.2fa.popup.title": "Voer code in",
     "login.2fa.popup.text": "Voer de code uit je authenticator-app in om verder te gaan",
@@ -138,7 +205,9 @@
     "login.2fa.popup.use-backup": "Gebruik een backupcode",
 
     "login.error.wrong-code": "De code die je hebt ingevoerd is onjuist.",
+    "login.error.failed": "Inloggen is mislukt. Probeer het opnieuw.",
     "login.error.wrong-password": "Het wachtwoord dat je hebt ingevoerd is onjuist.",
+    "login.pin.error.invalid": "Onjuiste pincode. Probeer het opnieuw.",
 
     // --- End login translations
 
@@ -152,13 +221,26 @@
     // --- Start Fail page translations
     "fail.title": "Backend kon niet starten",
     "fail.subtitle": "Er is een onverwachte fout opgetreden tijdens het opstarten van de server.",
+    "fail.backend_start_failed": "De backend kon niet starten.",
     "fail.subtitle2": "Het systeem kon het opstarten niet voltooien. Probeer het later opnieuw.",
     "fail.subtitle3": "Als het probleem aanhoudt, neem dan contact op met de ondersteuning.",
+    "fail.error_code": "Foutcode: {{code}}",
+    "fail.stage": "Fase: {{stage}}",
+    "fail.created_at": "Gemeld om: {{time}}",
     // --- End Fail page translations
 
     // --- Start Account Select translations
     "accountSelect.title": "Wie luistert er?",
     // --- End Account Select translations
+
+    // --- Start Player translations
+    "player.toast.playback_failed": "OmniPlayr kan dit nummer op dit moment niet afspelen",
+    "player.toast.server_sync_failed": "OmniPlayr kon niet synchroniseren met de server",
+    "player.sync.device": "een ander apparaat",
+    "player.sync.playing_on": "Speelt af op {{device}}",
+    "player.sync.switch_to_this_device": "Overschakelen naar dit apparaat",
+    "player.sync.play_separately": "Apart afspelen",
+    // --- End Player translations
 
     // --- Start Theme translations
     "settings.theme.dark": "Donker",
@@ -187,6 +269,26 @@
     "settings.profile.logins.this_device": "Dit apparaat",
 
     "settings.profile.security": "Beveiliging",
+    "settings.profile.pin": "Pincode",
+    "settings.profile.pin.text": "Vergrendel je profiel met een pincode.",
+    "settings.profile.pin.change": "Wijzig pincode",
+    "settings.profile.pin.set": "Stel pincode in",
+    "settings.profile.pin.title.current": "Voer je huidige pincode in",
+    "settings.profile.pin.title.new": "Voer je nieuwe pincode in",
+    "settings.profile.pin.title.confirm": "Bevestig je nieuwe pincode",
+    "settings.profile.pin.text.current": "Voer je huidige pincode in om verder te gaan.",
+    "settings.profile.pin.text.new": "Kies de lengte van je pincode en voer je nieuwe pincode in.",
+    "settings.profile.pin.text.confirm": "Voer je nieuwe pincode opnieuw in om deze op te slaan.",
+    "settings.profile.pin.length": "Lengte van de pincode",
+    "settings.profile.pin.digits": "{{length}} cijfers",
+    "settings.profile.pin.error.confirm": "De pincodes komen niet overeen. Probeer het opnieuw.",
+    "settings.profile.pin.toast.changed": "Pincode gewijzigd. Meld je opnieuw aan met je nieuwe pincode.",
+    "settings.profile.pin.toast.set": "Pincode ingesteld. Meld je opnieuw aan met je nieuwe pincode.",
+    "settings.profile.pin.remove": "Verwijder pincode",
+    "settings.profile.pin.remove.text": "Voer je huidige pincode in en kies Verwijder pincode. Je profiel vraagt daarna niet meer om een pincode.",
+    "settings.profile.pin.remove.requires_2fa_disabled": "Schakel tweestapsverificatie uit voordat je je pincode verwijdert.",
+    "settings.profile.pin.toast.removed": "Pincode verwijderd. Kies je profiel om je opnieuw aan te melden.",
+
     "settings.profile.password": "Wachtwoord",
     "settings.profile.password.text": "Het instellen van een wachtwoord zorgt er voor dat je account veilig blijft.",
 
@@ -194,6 +296,7 @@
     "settings.profile.password.set": "Stel Wachtwoord In",
 
     "settings.profile.password.popup.title.change": "Verander Wachtwoord",
+    "settings.profile.password.popup.title.current": "Voer je huidige wachtwoord in",
     "settings.profile.password.popup.title.set": "Stel Wachtwoord In",
 
     "settings.profile.password.popup.submit.set": "Stel Wachtwoord In",
@@ -372,6 +475,18 @@
     "settings.plugins.badge.update": "Bijwerken",
     "settings.plugins.badge.install": "Installeren",
     "settings.plugins.menu.view_registry": "Bekijken in register",
+    "settings.plugins.menu.delete": "Plug-in verwijderen",
+    "settings.plugins.menu.data-remove": "Plug-ingegevens verwijderen",
+    "settings.plugins.popup.delete.title": "\"{{plugin}}\" verwijderen?",
+    "settings.plugins.popup.delete.message": "Weet je zeker dat je \"{{plugin}}\" wilt verwijderen? De geselecteerde onderdelen worden gedeïnstalleerd. Je opgeslagen plug-ingegevens blijven behouden als je kiest voor \"Alleen plug-in verwijderen\", maar worden definitief verwijderd als je kiest voor \"Plug-in en gegevens verwijderen\". Je moet de plug-in opnieuw installeren om deze weer te kunnen gebruiken.",
+    "settings.plugins.popup.delete.components": "Selecteer welke onderdelen je wilt verwijderen:",
+    "settings.plugins.popup.delete.frontend": "Frontend",
+    "settings.plugins.popup.delete.backend": "Backend",
+    "settings.plugins.popup.delete.plugin.delete-only": "Alleen plug-in verwijderen",
+    "settings.plugins.popup.delete.plugin.delete": "Plug-in en gegevens verwijderen",
+    "settings.plugins.popup.data-remove.title": "Gegevens van \"{{plugin}}\" verwijderen?",
+    "settings.plugins.popup.data-remove.message": "Weet je zeker dat je de opgeslagen gegevens van \"{{plugin}}\" definitief wilt verwijderen? De plug-in blijft geïnstalleerd en de frontend en backend worden niet aangepast.",
+    "settings.plugins.popup.data-remove.confirm": "Plug-ingegevens verwijderen",
     "settings.plugins.badge.backend_version": "Backend v{{version}}",
     "settings.plugins.badge.frontend_version": "Frontend v{{version}}",
     "settings.plugins.compat.min_version": "Werk je OmniPlayr {{type}} bij naar {{version}} of nieuwer om deze plug-in te installeren. Huidig: {{current}}.",
@@ -440,4 +555,11 @@
     "settings.language.system": "Systeemtaal gebruiken",
     "settings.language.system.desc": "Gebruik de taal die op je apparaat is ingesteld.",
     // --- End Language translations
+
+    // --- Start Info Bar translations
+    "info-bar.nothing-playing": "Niks aan het afspelen",
+    "info-bar.now-playing": "Wordt nu afgespeeld",
+    "player.actions": "Nummeracties",
+    "player.current-song": "Huidig nummer",
+    // --- End Info Bar translations
 }

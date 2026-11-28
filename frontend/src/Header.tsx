@@ -1,9 +1,9 @@
 import { ChevronLeft, ChevronRight, Menu, X, ShieldAlert, RefreshCw, Bell, MoreVertical, Trash2, ExternalLink } from "lucide-react"
 import "./styles/Header.css"
-import { useRef, useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useRef, useState, useEffect, useMemo } from 'react'
 import { useNotificationsContext } from './modules/NotificationsContext'
-import { toAction } from './modules/useNotifications'
+import { toAction, type Notification } from './modules/useNotifications'
+import { NotificationListActions, NotificationText, useOpenNotification } from './NotificationActions'
 import { useTranslation } from 'react-i18next';
 
 interface HeaderProps {
@@ -20,18 +20,23 @@ interface HeaderProps {
 }
 
 function Header({ canGoBack, canGoForward, onBack, onForward, onMenuToggle, isMobile, sidebarOpen, safeMode, updateAvailable, onUpdateClick }: HeaderProps) {
-    const { notifications, deleteNotification, markRead, unreadCount } = useNotificationsContext();
+    const { notifications, deleteNotification, unreadCount, connected } = useNotificationsContext();
     const [popupOpen, setPopupOpen] = useState(false);
     const [menuOpenId, setMenuOpenId] = useState<number | null>(null);
     const popupRef = useRef<HTMLDivElement>(null);
     const bellRef = useRef<HTMLDivElement>(null);
-    const navigate = useNavigate();
+    const openNotification = useOpenNotification();
+    const [visibleCount, setVisibleCount] = useState(30);
+    const sortedNotifications = useMemo(() => [...notifications].sort((a, b) =>
+        Date.parse(b.created_at) - Date.parse(a.created_at)
+    ), [notifications]);
 
     const {t} = useTranslation();
 
     useEffect(() => {
         if (!popupOpen) return;
         const handler = (e: MouseEvent) => {
+            if (e.target instanceof Element && e.target.closest('[data-id="clear-notifications"]')) return;
             if (
                 popupRef.current && !popupRef.current.contains(e.target as Node) &&
                 bellRef.current && !bellRef.current.contains(e.target as Node)
@@ -53,43 +58,15 @@ function Header({ canGoBack, canGoForward, onBack, onForward, onMenuToggle, isMo
         return () => document.documentElement.style.setProperty('--desktop-popup-offset', '0px');
     }, [popupOpen]);
 
-    useEffect(() => {
-        if (!popupOpen) return;
-
-        notifications.forEach(n => {
-            const action = toAction(n.action_type, n.action_url);
-            if (!action || action.type !== 'external') {
-                markRead(n.id);
-            }
-        });
-    }, [popupOpen, notifications, markRead]);
-
     const handleBellClick = () => {
         setPopupOpen(prev => !prev);
         setMenuOpenId(null);
     };
 
-    const handleNotificationClick = (id: number, action_type: string | null, action_url: string | null) => {
-        const action = toAction(action_type, action_url);
-        if (!action) return;
-        markRead(id);
-        if (action.type === 'external') {
-            window.open(action.url, '_blank', 'noreferrer');
-        } else if (action.type === 'internal') {
-            navigate(action.path);
-            setPopupOpen(false);
-        }
-    };
-
-    const renderText = (text: string): React.ReactNode => {
-        const parts = text.split(/(<highlight>.*?<\/highlight>|<link href=".*?">.*?<\/link>)/g);
-        return parts.map((part, i) => {
-            const hm = part.match(/^<highlight>(.*?)<\/highlight>$/);
-            if (hm) return <span key={i} className="desktop-notif-highlight">{hm[1]}</span>;
-            const lm = part.match(/^<link href="(.*?)">(.*?)<\/link>$/);
-            if (lm) return <a key={i} href={lm[1]} target="_blank" rel="noreferrer" className="desktop-notif-link" onClick={e => e.stopPropagation()}>{lm[2]}</a>;
-            return part;
-        });
+    const handleNotificationClick = (notification: Notification) => {
+        setPopupOpen(false);
+        setMenuOpenId(null);
+        openNotification(notification);
     };
 
     const formatExactDate = (dateStr: string) => {
@@ -120,18 +97,15 @@ function Header({ canGoBack, canGoForward, onBack, onForward, onMenuToggle, isMo
     const groupNotifications = (items: typeof notifications) => {
         const groups: Record<string, typeof notifications> = {};
 
-        [...items]
-            .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-            .forEach(n => {
-                const label = getGroupLabel(n.created_at);
-                if (!groups[label]) groups[label] = [];
-                groups[label].push(n);
-            });
+        for (const notification of items) {
+            const label = getGroupLabel(notification.created_at);
+            (groups[label] ??= []).push(notification);
+        }
 
         return groups;
     };
 
-    const groupedNotifications = groupNotifications(notifications);
+    const groupedNotifications = popupOpen ? groupNotifications(sortedNotifications.slice(0, visibleCount)) : {};
 
     const formatTimeLabel = (dateStr: string) => {
         const d = new Date(dateStr);
@@ -182,17 +156,23 @@ function Header({ canGoBack, canGoForward, onBack, onForward, onMenuToggle, isMo
                     </div>
                 )}
                 <div className="header-notifications-wrapper" ref={bellRef}>
-                    <div
+                    <button
+                        type="button"
+                        aria-label={t('notifications.title')}
+                        aria-expanded={popupOpen}
                         className={`header-notifications-badge${popupOpen ? ' header-notifications-badge--active' : ''}`}
                         onClick={handleBellClick}
                     >
                         <Bell className="desktop-notification-badge" />
                         {unreadCount > 0 && <span className="header-notif-dot" />}
-                    </div>
+                    </button>
 
                     {popupOpen && (
                         <div className="desktop-notifications-popup" ref={popupRef}>
-                            <div className="desktop-notifications-popup-header">{t('notifications.title')}</div>
+                            <div className="desktop-notifications-popup-header">
+                                {t('notifications.title')}
+                                <NotificationListActions />
+                            </div>
                             <div className="desktop-notifications-popup-list">
                                 {notifications.length === 0 ? (
                                     <p className="desktop-notifications-empty">{t('notifications.empty')}</p>
@@ -209,17 +189,17 @@ function Header({ canGoBack, canGoForward, onBack, onForward, onMenuToggle, isMo
                                             return (
                                                 <div
                                                     key={n.id}
-                                                    className={[
-                                                        'desktop-notification-item',
-                                                        action ? 'desktop-notification-clickable' : '',
-                                                        !n.read ? 'desktop-notification-unread' : '',
-                                                    ].filter(Boolean).join(' ')}
-                                                    onClick={() => handleNotificationClick(n.id, n.action_type, n.action_url)}
+                                                    className={`desktop-notification-item desktop-notification-clickable${n.read ? '' : ' desktop-notification-unread'}`}
+                                                    onClick={() => handleNotificationClick(n)}
                                                     title={formatExactDate(n.created_at)}
                                                 >
                                                     <div className="desktop-notification-body">
-                                                        <div className="desktop-notification-title">{n.title}</div>
-                                                        <div className="desktop-notification-text">{renderText(n.text)}</div>
+                                                        <button type="button" className="desktop-notification-title notification-title-button"
+                                                            onClick={event => {
+                                                                event.stopPropagation();
+                                                                handleNotificationClick(n);
+                                                            }}>{n.title}</button>
+                                                        <div className="desktop-notification-text"><NotificationText text={n.text} /></div>
                                                         <div className="desktop-notification-timestamp" title={formatExactDate(n.created_at)}>
                                                             {formatTimeLabel(n.created_at)}
                                                         </div>
@@ -244,6 +224,7 @@ function Header({ canGoBack, canGoForward, onBack, onForward, onMenuToggle, isMo
                                                             <div className="desktop-notification-menu">
                                                                 <button
                                                                     className="desktop-notification-menu-item desktop-notification-menu-delete"
+                                                                    disabled={!connected}
                                                                     onClick={e => {
                                                                         e.stopPropagation();
                                                                         deleteNotification(n.id);
@@ -261,6 +242,11 @@ function Header({ canGoBack, canGoForward, onBack, onForward, onMenuToggle, isMo
                                         })}
                                     </div>
                                 )))}
+                                {visibleCount < notifications.length && (
+                                    <button type="button" className="notification-show-older" onClick={() => setVisibleCount(count => count + 30)}>
+                                        {t('notifications.show_older')}
+                                    </button>
+                                )}
                             </div>
                         </div>
                     )}

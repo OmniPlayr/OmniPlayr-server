@@ -1,336 +1,260 @@
-import '../styles/settings/About.css';
-import api from '../modules/api';
-import { useEffect, useRef, useState } from 'react';
-import { getConfig } from '../modules/config';
-import { ArrowRight, TriangleAlert, WifiOff, RefreshCw } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { ArrowDownToLine, ArrowRight, BookOpenText, CheckCircle2, Code2, RefreshCw, Server, TriangleAlert, WifiOff } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useTranslation, Trans } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
+import toml from 'toml';
+import playerIllustration from '../assets/images/releases/player.svg';
+import api from '../modules/api';
+import { getConfig } from '../modules/config';
+import { useReleaseChangelog } from '../ReleaseChangelog';
+import '../styles/settings/About.css';
 
-const GITHUB_CACHE_KEY = 'omniplayr_github_info';
+const repository = 'OmniPlayr/OmniPlayr-server';
+const githubApi = `https://api.github.com/repos/${repository}`;
 
-async function loadServerInfo() {
-    return await api('/info/server') as any[];
+interface Version {
+    year: number;
+    month: number;
+    bugfix: number;
+    safeVersion: string;
 }
 
-async function fetchGithub(branch: string) {
+interface ServerInfo extends Version {
+    branch: string;
+}
+
+interface Contributor {
+    id: number;
+    login: string;
+    avatar_url: string;
+    html_url: string;
+}
+
+interface GithubInfo {
+    backend: Version;
+    frontend: Version;
+    license: string;
+    contributors: Contributor[];
+}
+
+async function fetchGithub(branch: string, signal: AbortSignal): Promise<GithubInfo> {
+    async function fetchJson(path: string) {
+        const response = await fetch(`${githubApi}/${path}`, { signal });
+        if (!response.ok) throw new Error(`GitHub returned ${response.status}`);
+        return response.json();
+    }
+
     async function fetchFile(path: string) {
-        const res = await fetch(`https://api.github.com/repos/OmniPlayr/OmniPlayr-server/contents/${path}?ref=${branch}`);
-        if (!res.ok) throw new Error(`Failed to fetch ${path}: ${res.status}`);
-        const data = await res.json();
-        return atob(data.content.replace(/\n/g, ""));
+        const { content } = await fetchJson(`contents/${path}?ref=${encodeURIComponent(branch)}`);
+        return new TextDecoder().decode(Uint8Array.from(atob(content.replace(/\s/g, '')), char => char.charCodeAt(0)));
     }
 
-    async function fetchContributors() {
-        const res = await fetch(`https://api.github.com/repos/OmniPlayr/OmniPlayr-server/contributors`);
-        if (!res.ok) throw new Error(`Failed to fetch contributors: ${res.status}`);
-        return await res.json();
-    }
-
-    const [backendConfigRaw, versionTomlRaw, licenseRaw, contributors] = await Promise.all([
-        fetchFile("backend/config.json"),
-        fetchFile("frontend/src/config/version.toml"),
-        fetchFile("LICENSE"),
-        fetchContributors()
+    const [backend, frontend, license, contributors] = await Promise.all([
+        fetchFile('backend/config.json'),
+        fetchFile('frontend/src/config/version.toml'),
+        fetchFile('LICENSE'),
+        fetchJson('contributors'),
     ]);
 
-    const result = {
-        backendConfig: JSON.parse(backendConfigRaw),
-        versionToml: versionTomlRaw,
-        license: licenseRaw,
-        contributors
+    return {
+        backend: JSON.parse(backend),
+        frontend: toml.parse(frontend).version.frontend,
+        license,
+        contributors,
     };
-
-    try {
-        localStorage.setItem(GITHUB_CACHE_KEY, JSON.stringify(result));
-    } catch {
-    }
-
-    return result;
 }
 
-function loadCachedGithub(): any | null {
-    try {
-        const raw = localStorage.getItem(GITHUB_CACHE_KEY);
-        return raw ? JSON.parse(raw) : null;
-    } catch {
-        return null;
-    }
+function isNewer(current: Version, available: Version) {
+    if (available.year !== current.year) return available.year > current.year;
+    if (available.month !== current.month) return available.month > current.month;
+    return available.bugfix > current.bugfix;
 }
 
-function parseToml(toml: string): Record<string, any> {
-    const result: Record<string, any> = {};
-    let currentSection = result;
-
-    for (const raw of toml.split('\n')) {
-        const line = raw.trim();
-        if (!line || line.startsWith('#')) continue;
-
-        const sectionMatch = line.match(/^\[([^\]]+)\]$/);
-        if (sectionMatch) {
-            const parts = sectionMatch[1].split('.');
-            let obj = result;
-            for (const part of parts) {
-                if (!obj[part]) obj[part] = {};
-                obj = obj[part];
-            }
-            currentSection = obj;
-            continue;
-        }
-
-        const kvMatch = line.match(/^(\w+)\s*=\s*(.+)$/);
-        if (kvMatch) {
-            const key = kvMatch[1];
-            const raw = kvMatch[2].trim();
-            if (raw.startsWith('"') && raw.endsWith('"')) {
-                currentSection[key] = raw.slice(1, -1);
-            } else if (!isNaN(Number(raw))) {
-                currentSection[key] = Number(raw);
-            } else {
-                currentSection[key] = raw;
-            }
-        }
-    }
-
-    return result;
-}
-
-type UpdateLevel = 'year' | 'month' | 'bugfix' | null;
-
-function getUpdateLevel(
-    current: { year: number; month: number; bugfix: number },
-    latest: { year: number; month: number; bugfix: number }
-): UpdateLevel {
-    if (latest.year > current.year) return 'year';
-    if (latest.year === current.year && latest.month > current.month) return 'month';
-    if (latest.year === current.year && latest.month === current.month && latest.bugfix > current.bugfix) return 'bugfix';
-    return null;
-}
-
-interface VersionBlockProps {
+function VersionCard({ title, current, available, icon: Icon }: {
     title: string;
-    current: { year: number; month: number; bugfix: number; safeVersion: string };
-    latest: { year: number; month: number; bugfix: number; safeVersion: string } | null;
-}
-
-function VersionBlock({ title, current, latest }: VersionBlockProps) {
-    const updateLevel = latest ? getUpdateLevel(current, latest) : null;
-    const isLatest = updateLevel === null;
-
+    current: Version;
+    available?: Version;
+    icon: typeof Code2;
+}) {
     const { t } = useTranslation();
-
-    const versionClass = ['about-version', updateLevel, !isLatest ? 'newer' : null]
-        .filter(Boolean).join(' ');
+    const update = available && isNewer(current, available);
 
     return (
-        <div className={versionClass}>
-            <h1 className='about-version-title'>{title}</h1>
-            <p className='about-version-value'>
-                <b>{t("settings.about.version.version")}</b>
-                <span className='about-version-current'>{current.safeVersion}</span>
-                {!isLatest && latest && (
-                    <span className={`about-version-update ${updateLevel}`}>
-                        <ArrowRight className='about-version-arrow' size={14} /> {latest.safeVersion}
-                    </span>
-                )}
-                {isLatest && <span className='about-version-latest'>{t("settings.about.version.latest")}</span>}
-            </p>
-            <div className='about-version-divider' />
-            <p className='about-version-value'>
-                <b>{t("settings.about.version.year")}</b>
-                <span className='about-version-current'>{current.year}</span>
-                {latest && latest.year > current.year && (
-                    <span className='about-version-update year'><ArrowRight className='about-version-arrow' size={14} /> {latest.year}</span>
-                )}
-            </p>
-            <p className='about-version-value'>
-                <b>{t("settings.about.version.month")}</b>
-                <span className='about-version-current'>{current.month}</span>
-                {latest && (latest.year > current.year || latest.month > current.month) && (
-                    <span className='about-version-update month'><ArrowRight className='about-version-arrow' size={14} /> {latest.month}</span>
-                )}
-            </p>
-            <p className='about-version-value'>
-                <b>{t("settings.about.version.bugfix")}</b>
-                <span className='about-version-current'>{current.bugfix}</span>
-                {latest && updateLevel !== null && (
-                    <span className='about-version-update bugfix'><ArrowRight className='about-version-arrow' size={14} /> {latest.bugfix}</span>
-                )}
-            </p>
+        <div className="about-card about-version-card">
+            <h3><Icon size={18} aria-hidden="true" />{title}</h3>
+            <div className="about-version-line">
+                <strong>{current.safeVersion}</strong>
+                {update && <span className="about-available-version" aria-label={t('settings.about.update.available')}>
+                    <ArrowRight size={14} aria-hidden="true" /> {available.safeVersion}
+                </span>}
+            </div>
         </div>
     );
 }
 
-function About({ updateAvailable, onRefreshCheck }: any) {
-    const [serverInfo, setServerInfo] = useState<any>(null);
-    const [githubInfo, setGithubInfo] = useState<any>(null);
-    const [githubStale, setGithubStale] = useState(false);
-    const githubFetched = useRef(false);
-    const [loading, setLoading] = useState(false);
-
+function About({ updateAvailable, onRefreshCheck }: {
+    updateAvailable: boolean;
+    onRefreshCheck: () => void | Promise<void>;
+}) {
     const { t } = useTranslation();
-
     const navigate = useNavigate();
+    const { version: changelogVersion, open: openChangelog } = useReleaseChangelog({ allowDevPreview: true });
+    const [server, setServer] = useState<ServerInfo | null>(null);
+    const [github, setGithub] = useState<GithubInfo | null>(null);
+    const [githubStale, setGithubStale] = useState(false);
+    const [githubLoading, setGithubLoading] = useState(true);
+    const [pending, setPending] = useState<'check' | 'install' | null>(null);
+    const [updateError, setUpdateError] = useState(false);
 
-    const handleCheck = async () => {
-        setLoading(true);
-        await api("/update/check");
-        onRefreshCheck(); 
-        setLoading(false);
+    const frontend: Version = {
+        safeVersion: getConfig<string>('version.frontend.safeVersion', '') ?? '',
+        year: getConfig<number>('version.frontend.year', 0) ?? 0,
+        month: getConfig<number>('version.frontend.month', 0) ?? 0,
+        bugfix: getConfig<number>('version.frontend.bugfix', 0) ?? 0,
     };
-
-    const handleApply = async () => {
-        if (!confirm("The server will restart to apply the update. Proceed?")) return;
-        setLoading(true);
-        await api("/update/apply", {}, {});
-        navigate("/updating");
-    };
+    const frontendBranch = getConfig<string>('version.frontend.branch', 'main') ?? 'main';
 
     useEffect(() => {
-        loadServerInfo().then(setServerInfo);
-    }, []);
+        const controller = new AbortController();
 
-    useEffect(() => {
-        if (!serverInfo?.branch || githubFetched.current) return;
-        githubFetched.current = true;
+        async function loadAbout() {
+            const info = await api('/info/server').catch(() => null) as ServerInfo | null;
+            if (controller.signal.aborted) return;
+            if (info?.safeVersion) setServer(info);
 
-        fetchGithub(serverInfo.branch)
-            .then(data => {
-                setGithubInfo(data);
-                setGithubStale(false);
-            })
-            .catch(() => {
-                const cached = loadCachedGithub();
-                if (cached) {
-                    setGithubInfo(cached);
-                    setGithubStale(true);
-                }
-            });
-    }, [serverInfo]);
-    
-
-    const frontendSafeVersion = getConfig("version.frontend.safeVersion") as string;
-    const frontendYear = getConfig("version.frontend.year") as number;
-    const frontendMonth = getConfig("version.frontend.month") as number;
-    const frontendBugfix = getConfig("version.frontend.bugfix") as number;
-    const githubFrontend = githubInfo?.versionToml
-        ? parseToml(githubInfo.versionToml)?.version?.frontend
-        : null;
-
-    const githubBackend = githubInfo?.backendConfig ?? null;
-
-    const frontendCurrent = {
-        year: frontendYear,
-        month: frontendMonth,
-        bugfix: frontendBugfix
-    };
-
-    const backendCurrent = serverInfo
-        ? {
-            year: serverInfo.year,
-            month: serverInfo.month,
-            bugfix: serverInfo.bugfix
+            const branch = info?.branch ?? frontendBranch;
+            const cacheKey = `omniplayr_github_info:${branch}`;
+            try {
+                const data = await fetchGithub(branch, controller.signal);
+                if (controller.signal.aborted) return;
+                setGithub(data);
+                try {
+                    localStorage.setItem(cacheKey, JSON.stringify(data));
+                } catch {}
+            } catch {
+                if (controller.signal.aborted) return;
+                setGithubStale(true);
+                try {
+                    const cached = localStorage.getItem(cacheKey);
+                    if (cached) setGithub(JSON.parse(cached));
+                } catch {}
+            } finally {
+                if (!controller.signal.aborted) setGithubLoading(false);
+            }
         }
-        : null;
 
-    const frontendHasUpdate = githubFrontend
-        ? getUpdateLevel(frontendCurrent, githubFrontend) !== null
-        : false;
+        void loadAbout();
+        return () => controller.abort();
+    }, [frontendBranch]);
 
-    const backendHasUpdate = githubBackend && backendCurrent
-        ? getUpdateLevel(backendCurrent, githubBackend) !== null
-        : false;
+    const hasUpdate = updateAvailable || !!(github && (
+        isNewer(frontend, github.frontend) || (server && isNewer(server, github.backend))
+    ));
+    let status = 'settings.about.update.up_to_date';
+    if (hasUpdate) status = 'settings.about.update.available';
+    else if (githubLoading) status = 'common.loading';
+    else if (!server || !github || githubStale) status = 'settings.about.update.status_unknown';
 
-    const anyUpdateAvailable =
-        updateAvailable || frontendHasUpdate || backendHasUpdate;
+    async function handleUpdate(install: boolean) {
+        if (install && !window.confirm(t('settings.about.update.confirm'))) return;
+        setPending(install ? 'install' : 'check');
+        setUpdateError(false);
+        try {
+            if (install) {
+                const result = await api('/update/apply', {}) as { error?: string; status?: string };
+                if (result.status !== 'restarting') throw new Error(result.error);
+                navigate('/updating');
+            } else {
+                await onRefreshCheck();
+            }
+        } catch {
+            setUpdateError(true);
+        } finally {
+            setPending(null);
+        }
+    }
 
     return (
-        <>
-            <div className="about-version">
-                <div className="about-version-title">{t("settings.about.update.title")}</div>
-                <div className="about-version-divider" />
-                <div className="about-version-value">
-                    <b>{t("settings.about.update.status")}</b> 
-                    {anyUpdateAvailable ? (
-                        <span className="about-version-update month">{t("settings.about.update.available")}</span>
-                    ) : (
-                        t("settings.about.update.up_to_date")
-                    )}
-                </div>
-                <div className="about-update-controls">
-                    {anyUpdateAvailable ? (
-                        <button className="btn-update primary" onClick={handleApply} disabled={loading}>
-                            {loading && <RefreshCw className="loading-icon" size={14} />}
-                            {t("settings.about.update.install")}
-                        </button>
-                    ) : (
-                        <button className="btn-update secondary" onClick={handleCheck} disabled={loading}>
-                            {loading && <RefreshCw className="loading-icon" size={14} />}
-                            {t("settings.about.update.check")}
+        <div className="about-page">
+            <section className="about-card about-hero">
+                <div>
+                    <h1>OmniPlayr</h1>
+                    <p>{frontend.safeVersion}</p>
+                    {changelogVersion && (
+                        <button type="button" data-type="secondary" className="about-button" onClick={openChangelog}>
+                            <BookOpenText size={17} aria-hidden="true" /> {t('changelog.current')}
                         </button>
                     )}
                 </div>
-            </div>
-            <div className="about-section">
-                <div className='about-left'>
-                    <h1 className='about-title'>{t("settings.about.version_credits")}</h1>
-                    {githubStale && (
-                        <div className='disclaimer-banner'>
-                            <WifiOff className='disclaimer-icon' />
-                            <span className='disclaimer-text'>{t("settings.about.github_stale")}</span>
-                        </div>
-                    )}
-                    <div className='about-versions'>
-                        <VersionBlock
-                            title="Frontend"
-                            current={{ year: frontendYear, month: frontendMonth, bugfix: frontendBugfix, safeVersion: frontendSafeVersion }}
-                            latest={githubFrontend}
-                        />
-                        {serverInfo && (
-                            <VersionBlock
-                                title="Backend"
-                                current={{ year: serverInfo.year, month: serverInfo.month, bugfix: serverInfo.bugfix, safeVersion: serverInfo.safeVersion }}
-                                latest={githubBackend}
-                            />
-                        )}
-                    </div>
-                    {serverInfo?.branch === "dev" && (
-                        <div className='disclaimer-banner'>
-                            <TriangleAlert className='disclaimer-icon' />
-                            <span className='disclaimer-text'>
-                                <Trans
-                                    i18nKey='settings.about.dev_warning'
-                                    components={{ theme_link: <a href="https://github.com/OmniPlayr/OmniPlayr-server/issues" className='link' target="_blank" rel="noreferrer" />}}
-                                />
-                            </span>
-                        </div>
-                    )}
-                    {githubInfo?.contributors && (
-                        <div className='about-contributors'>
-                            <h1 className='about-contributors-title'>{t("settings.about.contributors")}</h1>
-                            <div className='about-contributors-list'>
-                                {githubInfo.contributors.map((c: any) => (
-                                    <a key={c.id} className='about-contributor' href={c.html_url} target='_blank' rel='noreferrer'>
-                                        <img className='about-contributor-avatar' src={c.avatar_url} alt={c.login} />
-                                        <span className='about-contributor-name'>{c.login}</span>
-                                    </a>
-                                ))}
-                            </div>
-                        </div>
-                    )}
+                <img src={playerIllustration} alt="" />
+            </section>
+
+            <section aria-labelledby="about-version-heading">
+                <h2 className="about-heading" id="about-version-heading">{t('settings.about.version.title')}</h2>
+                <div className="about-versions">
+                    <VersionCard title="Frontend" current={frontend} available={github?.frontend} icon={Code2} />
+                    {server && <VersionCard title="Backend" current={server} available={github?.backend} icon={Server} />}
                 </div>
-                <div className='about-right'>
-                    <div className='about-license'>
-                        <h1 className='about-license-title'>{t("settings.about.license")}</h1>
-                        <div className='about-license-content'>
-                            {githubInfo?.license
-                                ? <pre className='about-license-text'>{githubInfo.license}</pre>
-                                : <span className='about-license-loading'>{t("settings.about.license.loading")}</span>
-                            }
-                        </div>
-                    </div>
+            </section>
+
+            <section className="about-card about-update">
+                <div>
+                    <h2 className="about-heading">{t('settings.about.update.title')}</h2>
+                    <p className="about-update-status" role="status">
+                        {hasUpdate && <ArrowDownToLine size={15} aria-hidden="true" />}
+                        {status.endsWith('up_to_date') && <CheckCircle2 size={15} aria-hidden="true" />}
+                        {t(status)}
+                    </p>
+                    {updateError && <p role="alert" className="about-error">{t('settings.about.update.failed')}</p>}
                 </div>
+                <div className="about-update-actions">
+                    <button type="button" data-type="secondary" className="about-button" disabled={pending !== null} onClick={() => void handleUpdate(false)}>
+                        <RefreshCw size={16} aria-hidden="true" className={pending === 'check' ? 'about-spinning' : undefined} />
+                        {t('settings.about.update.check')}
+                    </button>
+                    {hasUpdate && <button type="button" data-type="primary" className="about-button" disabled={pending !== null} onClick={() => void handleUpdate(true)}>
+                        {pending === 'install' ? <RefreshCw size={16} aria-hidden="true" className="about-spinning" />
+                            : <ArrowDownToLine size={16} aria-hidden="true" />}
+                        {t('settings.about.update.install')}
+                    </button>}
+                </div>
+            </section>
+
+            {githubStale && <div className="about-notice">
+                <WifiOff size={18} aria-hidden="true" />
+                {t(github ? 'settings.about.github_stale' : 'settings.about.github_unavailable')}
+            </div>}
+            {(server?.branch ?? frontendBranch) === 'dev' && <div className="about-notice">
+                <TriangleAlert size={18} aria-hidden="true" />
+                <span><Trans i18nKey="settings.about.dev_warning" components={{
+                    github: <a href={`https://github.com/${repository}/issues`} target="_blank" rel="noreferrer" />,
+                }} /></span>
+            </div>}
+
+            <div className="about-project">
+                {github?.contributors.length ? (
+                    <section className="about-card">
+                        <h2 className="about-heading">{t('settings.about.contributors')}</h2>
+                        <div className="about-contributors-list">
+                            {github.contributors.map(contributor => (
+                                <a key={contributor.id} className="about-contributor" href={contributor.html_url} target="_blank" rel="noreferrer">
+                                    <img src={contributor.avatar_url} alt="" loading="lazy" width="34" height="34" />
+                                    {contributor.login}
+                                </a>
+                            ))}
+                        </div>
+                    </section>
+                ) : null}
+                <section className="about-card about-license">
+                    <h2 className="about-heading">{t('settings.about.license')}</h2>
+                    {github?.license && <details>
+                        <summary>MIT</summary>
+                        <pre>{github.license}</pre>
+                    </details>}
+                    {!github?.license && <a href={`https://github.com/${repository}/blob/main/LICENSE`} target="_blank" rel="noreferrer">MIT</a>}
+                </section>
             </div>
-        </>
+        </div>
     );
 }
 

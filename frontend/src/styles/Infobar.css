@@ -1,0 +1,327 @@
+@layer base {
+    .info-bar-container {
+        min-width: 350px;
+        max-width: 350px;
+        margin-left: 10px;
+        position: relative;
+    }
+}
+
+.info-bar {
+    padding: 10px;
+    width: 100%;
+    height: 100%;
+    background-color: var(--clr-popup-a0);
+    padding: var(--pd-dash-component);
+    border-radius: var(--br-dash-component);
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--clr-popup-a30);
+    overflow: auto;
+}
+
+.ib-song {
+    width: 100%;
+    height: max-content;
+    display: flex;
+    flex-direction: column;
+    gap: 0px;
+}
+
+.ib-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    flex: none;
+}
+
+.ib-art-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    flex-shrink: 0;
+}
+
+.ib-art {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 6px;
+}
+
+.ib-art-in {
+    animation: ib-art-in 0.3s ease both;
+}
+
+.ib-art-out {
+    animation: ib-art-out 0.3s ease both;
+    pointer-events: none;
+}
+
+@keyframes ib-art-in {
+    from {
+        filter: blur(12px);
+        opacity: 0;
+    }
+    to {
+        filter: blur(0);
+        opacity: 1;
+    }
+}
+
+@keyframes ib-art-out {
+    from {
+        filter: blur(0);
+        opacity: 1;
+    }
+    to {
+        filter: blur(12px);
+        opacity: 0;
+    }
+}
+
+.ib-art-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--clr-popup-a20);
+    border: 1px solid var(--clr-popup-a30);
+}
+
+.ib-art-placeholder-icon {
+    color: var(--clr-text-a40);
+    width: 30%;
+    height: 30%;
+}
+
+.ib-song-info {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 10px;
+}
+
+.ib-song-title {
+    color: var(--clr-text-a0);
+    font-size: 20px;
+    font-weight: bold;
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.ib-song-artist {
+    color: var(--clr-text-a30);
+}
+
+.ib-song-nothing-playing {
+    align-self: center;
+}
+
+.info-bar-overlay-container {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    border-radius: var(--br-dash-component);
+    z-index: 2;
+}
+
+.info-bar-overlay-container:not(:has(.info-bar-overlay.open)) {
+    pointer-events: none;
+}
+
+.info-bar-overlay {
+    position: absolute;
+    height: 100%;
+    width: 100%;
+    background-color: var(--clr-popup-a0);
+    overflow: hidden;
+    border-radius: var(--br-dash-component);
+    border: 1px solid var(--clr-popup-a30);
+    transform: translateY(100%);
+    transition: transform 0.3s ease-in-out;
+    display: flex;
+    flex-direction: column;
+}
+
+.info-bar-overlay.open {
+    transform: translateY(0);
+}
+
+.info-bar-container--mobile {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    min-height: 0;
+    margin: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.info-bar-container--mobile .info-bar {
+    padding: 4px 20px 16px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    overflow-x: hidden;
+    scrollbar-width: none;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
+}
+
+.info-bar-container--mobile .info-bar::-webkit-scrollbar {
+    display: none;
+}
+
+.info-bar-container--mobile .ib-song,
+.info-bar-container--mobile .ib-song-more-info {
+    width: min(100%, 480px);
+    margin: 0 auto;
+}
+
+.info-bar-container--mobile .ib-song-more-info:not(:empty) {
+    margin-top: 16px;
+}
+
+.info-bar-container--mobile .ib-song {
+    width: min(100%, 360px, 46dvh);
+}
+
+.info-bar-container--mobile .ib-song-info {
+    margin-top: 18px;
+}
+
+.info-bar-container--mobile .ib-art {
+    border-radius: 16px;
+}
+
+.info-bar-container--mobile .ib-song-artist {
+    overflow-wrap: anywhere;
+}
+
+.info-bar-mobile-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    display: flex;
+    align-items: flex-end;
+    pointer-events: none;
+    visibility: hidden;
+    transition: visibility 0s 220ms;
+}
+
+.info-bar-mobile-overlay--open {
+    pointer-events: auto;
+    visibility: visible;
+    transition-delay: 0s;
+}
+
+.info-bar-mobile-backdrop {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    border: 0;
+    background: rgb(0 0 0 / 42%);
+    opacity: 0;
+    transition: opacity 200ms ease;
+}
+
+.info-bar-mobile-overlay--open .info-bar-mobile-backdrop {
+    opacity: 1;
+}
+
+.info-bar-mobile-backdrop:hover,
+.info-bar-mobile-backdrop:active {
+    background: rgb(0 0 0 / 42%);
+}
+
+.info-bar-mobile-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: min(100%, 560px);
+    height: min(72dvh, 620px);
+    margin: 0 auto;
+    overflow: hidden;
+    border: 1px solid var(--clr-popup-a30);
+    border-radius: 18px 18px 0 0;
+    background: var(--clr-popup-a0);
+    padding-bottom: env(safe-area-inset-bottom);
+    transform: translateY(100%);
+    transition: transform 220ms ease;
+}
+
+.info-bar-mobile-overlay--open .info-bar-mobile-panel {
+    transform: translateY(var(--sheet-drag-y, 0px));
+}
+
+.info-bar-mobile-panel[data-sheet-dragging] {
+    transition: none;
+}
+
+.info-bar-mobile-overlay--full .info-bar-mobile-panel {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+}
+
+.info-bar-mobile-overlay--full .info-bar-panel-body > :first-child {
+    padding-block-start: calc(46px + env(safe-area-inset-top));
+}
+
+.info-bar-panel-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior-y: contain;
+}
+
+.info-bar-panel-close {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 38px;
+    padding: 0;
+    flex: none;
+    align-self: flex-end;
+    margin-right: 8px;
+    background: transparent;
+    border: 0;
+    color: var(--clr-text-a30);
+    touch-action: none;
+}
+
+.info-bar-mobile-overlay--full .info-bar-panel-close {
+    position: absolute;
+    top: env(safe-area-inset-top);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1;
+    margin-right: 0;
+    width: 52px;
+    height: 46px;
+}
+
+.info-bar-panel-close:hover {
+    background: transparent;
+    color: var(--clr-text-a0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .info-bar-overlay,
+    .info-bar-mobile-overlay,
+    .info-bar-mobile-backdrop,
+    .info-bar-mobile-panel {
+        transition: none;
+    }
+}

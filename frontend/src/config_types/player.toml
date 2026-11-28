@@ -5,10 +5,18 @@ prev_include_priority_queue = "bool # comment: When enabled, back-navigation als
 [volume]
 default_volume = "float <minmax [0, 1] step [0.01]> # comment: Volume to use on first launch or when persistence is off"
 volume_persistence = "string <in ['localStorage', 'sessionStorage', 'none']> # liveupdate:true # comment: Where to save and restore the last used volume across sessions"
+fade_on_pause = "bool # liveupdate:true # comment: Fade audio out before pausing"
+pause_fade_ms = "int <minmax [0, 3000] step [50]> # liveupdate:true # comment: Duration of the pause fade in milliseconds"
 
 [buffering]
 prefetch_enabled = "bool # comment: Fetch the next track in the background so switching to it is instant"
 prefetch_delay_ms = "int <minmax [0, 10000] step [100]> # comment: Milliseconds to wait after playback starts before the background prefetch begins"
+
+[playback]
+emit_interval_seconds = "int <minmax [1, 120] step [1]> # liveupdate:true # comment: Seconds to wait before sending another current playback update"
+account_sync_enabled = "bool # liveupdate:true # comment: Keep playback synced across devices on the same account"
+account_sync_interval_seconds = "int <minmax [1, 30] step [1]> # liveupdate:true # comment: Seconds between account playback sync checks"
+account_sync_drift_seconds = "float <minmax [1, 30] step [0.5]> # liveupdate:true # comment: Seconds of playback drift allowed before syncing position"
 
 [history]
 max_history_size = "int <minmax [0, 500] step [1]> # comment: How many tracks to keep in back-navigation history; 0 means unlimited"

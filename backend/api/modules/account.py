@@ -56,7 +56,6 @@ class AccountRevokeAll(BaseModel):
 class AccountRevoke(BaseModel):
     token: str
 
-# This is for getting the list of all accounts
 @router.get("/", name="get_accounts")
 def get_accounts(auth=Depends(verify_auth)):
     log("GET /accounts requested", "debug", "module.account")
@@ -68,7 +67,6 @@ def get_accounts(auth=Depends(verify_auth)):
     log(f"GET /accounts: returning {len(result)} account(s)", "debug", "module.account")
     return result
 
-# This is for logging into an account
 @router.post("/login")
 def login(body: AccountLogin, request: Request, auth=Depends(verify_auth)):
     
@@ -182,7 +180,6 @@ def password_verify(body: AccountLogin, auth=Depends(verify_auth)):
     log("POST /accounts/verify_password: password verified", "debug", "module.account")
     return result
 
-# This is for revoking a token from an account
 @router.post("/revoke")
 def revoke(body: AccountRevoke, auth=Depends(verify_auth), x_account_token: str = Header(..., alias="X-Account-Token")):
     log("POST /accounts/revoke requested", "debug", "module.account")
@@ -194,7 +191,6 @@ def revoke(body: AccountRevoke, auth=Depends(verify_auth), x_account_token: str 
     log("POST /accounts/revoke: token revoked", "debug", "module.account")
     return result
 
-# This revokes ALL tokens from an account, and only an admin can do this. For example you can use this if your account has been compromised
 @router.post("/revoke_all")
 def revoke_all(body: AccountRevokeAll, auth=Depends(verify_admin)):
     log("POST /accounts/revoke_all requested", "debug", "module.account")
@@ -206,7 +202,6 @@ def revoke_all(body: AccountRevokeAll, auth=Depends(verify_admin)):
     log("POST /accounts/revoke_all: all tokens revoked", "debug", "module.account")
     return result
 
-# This is for deleting a revoked token from an account
 @router.post("/delete_token")
 def delete_token(body: AccountRevoke, auth=Depends(verify_auth), x_account_token: str = Header(..., alias="X-Account-Token")):
     log("POST /accounts/delete_token requested", "debug", "module.account")
@@ -218,7 +213,6 @@ def delete_token(body: AccountRevoke, auth=Depends(verify_auth), x_account_token
     log("POST /accounts/delete_token: revoked token deleted", "debug", "module.account")
     return result
 
-# This is for getting a specific account
 @router.get("/{account_id}", name="get_account")
 def get_one_account(account_id: str, auth=Depends(verify_auth), x_account_token: str = Header(..., alias="X-Account-Token")):
     log(f"GET /accounts/{account_id} requested", "debug", "module.account")
@@ -254,7 +248,6 @@ def get_one_account(account_id: str, auth=Depends(verify_auth), x_account_token:
     log(f"GET /accounts/{account_id}: returning account id={resolved_id}", "debug", "module.account")
     return account
 
-# This is for creating a new account, this one is different for the one used in setup, because this one requires Admin
 @router.post("/", status_code=201)
 def create_new_account(body: AccountCreate, auth=Depends(verify_admin)):
     log(f"POST /accounts requested name={body.name!r} role={body.role!r} has_avatar={body.avatar_b64 is not None}", "debug", "module.account")
@@ -272,9 +265,6 @@ def create_new_account(body: AccountCreate, auth=Depends(verify_admin)):
     log(f"POST /accounts: account created id={result['id']}", "debug", "module.account")
     return result
 
-# This is for updating an existing account, you can only update your own account, unless if you are an admin, then you can update anything
-# If you are an admin, you can only update the role of the other user
-# You can also not update your own role, even if you are an admin
 @router.patch("/{account_id}")
 def update_existing_account(account_id: int, body: AccountUpdate, auth=Depends(verify_auth), x_account_token: str = Header(..., alias="X-Account-Token")):
     log(f"PATCH /accounts/{account_id} requested", "debug", "module.account")
@@ -310,12 +300,14 @@ def update_existing_account(account_id: int, body: AccountUpdate, auth=Depends(v
             log(f"PATCH /accounts/{account_id}: attempted self role update", "debug", "module.account")
             raise HTTPException(status_code=403, detail="Forbidden")
 
+    if body.password == "" and existing.get("two_factor_enabled"):
+        raise HTTPException(status_code=409, detail="Disable two-factor authentication before removing your credential")
+
     log(f"PATCH /accounts/{account_id}: all checks passed, updating", "debug", "module.account")
     updated = update_account(account_id, None, body.role, body.avatar_b64, body.nickname, body.about, body.password, body.old_password)
     log(f"PATCH /accounts/{account_id}: update complete", "debug", "module.account")
     return updated
 
-# This is for enabling 2FA
 @router.get("/{account_id}/2fa", status_code=201)
 def enable_2fa(account_id: int, auth=Depends(verify_auth), x_account_token: str = Header(..., alias="X-Account-Token")):
     log(f"GET /accounts/{account_id}/2fa requested", "debug", "module.account")
@@ -342,7 +334,6 @@ def enable_2fa(account_id: int, auth=Depends(verify_auth), x_account_token: str 
     log(f"GET /accounts/{account_id}/2fa: 2fa enabled", "debug", "module.account")
     return result
 
-# This is for verifying 2FA
 @router.post("/{account_id}/2fa", status_code=201)
 def verify_2fa(account_id: int, body: Account2FaVerify, auth=Depends(verify_auth), x_account_token: str = Header(..., alias="X-Account-Token")):
     log(f"POST /accounts/{account_id}/2fa requested", "debug", "module.account")
@@ -369,7 +360,6 @@ def verify_2fa(account_id: int, body: Account2FaVerify, auth=Depends(verify_auth
     log(f"POST /accounts/{account_id}/2fa: 2fa verified", "debug", "module.account")
     return result
 
-# This is for disabling 2FA
 @router.delete("/{account_id}/2fa", status_code=201)
 def disable_2fa(account_id: int, body: Account2FaVerify, auth=Depends(verify_auth), x_account_token: str = Header(..., alias="X-Account-Token")):
     log(f"DELETE /accounts/{account_id}/2fa requested", "debug", "module.account")
@@ -396,7 +386,6 @@ def disable_2fa(account_id: int, body: Account2FaVerify, auth=Depends(verify_aut
     log(f"DELETE /accounts/{account_id}/2fa: 2fa disabled", "debug", "module.account")
     return result
 
-# This is for deleting a profile picture from an account, for example if it has something innapropriate.
 @router.delete("/{account_id}/pfp", status_code=204)
 def delete_existing_account_pfp(account_id: int, auth=Depends(verify_admin)):
     log(f"DELETE /accounts/{account_id}/pfp requested", "debug", "module.account")
@@ -415,7 +404,6 @@ def delete_existing_account_pfp(account_id: int, auth=Depends(verify_admin)):
     log(f"DELETE /accounts/{account_id}/pfp: pfp deleted", "debug", "module.account")
     return
 
-# This is for deleting your own account, or deleting an account if you are an admin
 @router.delete("/{account_id}", status_code=204)
 def delete_existing_account(account_id: int, auth=Depends(verify_auth), x_account_token: str = Header(..., alias="X-Account-Token")):
     log(f"DELETE /accounts/{account_id} requested", "debug", "module.account")
@@ -427,7 +415,6 @@ def delete_existing_account(account_id: int, auth=Depends(verify_auth), x_accoun
         raise HTTPException(status_code=401, detail="Unauthorized")
     
     log(f"DELETE /accounts/{account_id}: checking match_account", "debug", "module.account")
-    # Setting true in match_account ensures that you can also modify as an admin
     if not match_account(account_id, x_account_token, True):
         log(f"DELETE /accounts/{account_id}: match_account failed", "debug", "module.account")
         raise HTTPException(status_code=401, detail="Unauthorized")

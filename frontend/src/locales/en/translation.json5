@@ -90,13 +90,64 @@
     "settings.tab.people.other": "Other People",
     "settings.tab.people.other.desc": "Manage other accounts",
 
+    "settings.tab.devoptions": "Developer Options",
+    "settings.tab.devoptions.desc": "Advanced settings for developers",
+
+    "settings.devoptions.show_info_tabs": "Show Info Tabs",
+    "settings.devoptions.show_info_tabs.desc": "Show enabled developer info tools as draggable tabs and windows.",
+    "settings.devoptions.info_tabs.title": "Info Tabs",
+    "settings.devoptions.info_tabs.desc": "Choose which developer information windows can appear while using OmniPlayr.",
+    "settings.devoptions.audio_info": "Audio Information",
+    "settings.devoptions.audio_info.desc": "Show live audio levels, peaks, frequencies, and capture diagnostics.",
+    "settings.devoptions.network_info": "Network Information",
+    "settings.devoptions.network_info.desc": "Show request timings, transfer totals, speeds, and session network activity.",
+    "settings.devoptions.console_info": "Console",
+    "settings.devoptions.console_info.desc": "Show console logs, warnings, errors, and debug messages.",
+    "settings.devoptions.playback_data": "Playback Data",
+    "settings.devoptions.playback_data.desc": "Modify or simulate playback data.",
+
     // --- End settings translations
+
+    // --- Start developer info translations
+    "developer.info.window.minimize": "Minimize",
+    "developer.info.audio.title": "Audio Information",
+    "developer.info.audio.start_capture": "Start Tab Capture",
+    "developer.info.audio.stop_capture": "Stop Capture",
+    "developer.info.audio.reset_peaks": "Reset Peaks",
+    "developer.info.audio.error.no_track": "No audio track captured. Make sure \"Share tab audio\" is checked.",
+    "developer.info.audio.error.start_failed": "Failed to start tab capture.",
+    "developer.info.audio.band.overall": "Overall",
+    "developer.info.audio.band.bass": "Bass",
+    "developer.info.audio.band.mid": "Mid",
+    "developer.info.audio.band.treble": "Treble",
+    "developer.info.audio.level": "{{band}} Level (dBFS): {{value}} dB",
+    "developer.info.audio.peak": "{{band}} Peak (dBFS): {{value}} dB",
+    "developer.info.audio.average_frequency": "Average Frequency: {{value}} Hz",
+    "developer.info.audio.average_level": "Average Spectrum Level (dBFS): {{value}} dB",
+    "developer.info.audio.dominant_frequency": "Dominant Frequency: {{value}} Hz",
+    "developer.info.audio.dominant_level": "Dominant Level (dBFS): {{value}} dB",
+    "developer.info.audio.rms_level": "RMS Level (dBFS): {{value}} dB",
+    "developer.info.audio.sample_rate": "Sample Rate: {{value}} Hz",
+    "developer.info.audio.fft_size": "FFT Size: {{value}}",
+    "developer.info.audio.bin_resolution": "Bin Resolution: {{value}} Hz",
+    "developer.info.network.title": "Network Information",
+    "developer.info.network.total_requests": "Total Requests: {{value}}",
+    "developer.info.network.failed_requests": "Failed Requests: {{value}}",
+    "developer.info.network.received": "Received: {{value}}",
+    "developer.info.network.sent": "Sent: {{value}}",
+    "developer.info.network.download_speed": "Average Download: {{value}}",
+    "developer.info.network.upload_speed": "Average Upload: {{value}}",
+    "developer.info.network.empty": "No requests captured yet.",
+    "developer.info.console.title": "Console",
+    "developer.info.console.clear": "Clear Console",
+    "developer.info.console.empty": "No console messages captured yet.",
+    // --- End developer info translations
 
     // --- Start sidebar translations    
 
     "sidebar.tab.home": "Home",
     "sidebar.tab.settings": "Settings",
-    "sidebar.devmode": "Dev Mode",
+    "sidebar.development": "Dev",
 
     // --- End sidebar translations
 
@@ -115,6 +166,19 @@
     "notifications.title": "Notifications",
     "notifications.empty": "Its a little empty here...",
     "notifications.delete": "Delete",
+    "notifications.read_all": "Mark all as read",
+    "notifications.clear_all": "Clear all",
+    "notifications.clear_all_confirm": "Delete all notifications from your account?",
+    "notifications.open_link": "Open link",
+    "notifications.show_older": "Show older notifications",
+    "changelog.title": "What's new",
+    "changelog.github": "View this release on GitHub",
+    "changelog.current": "View current changelog",
+    "settings.about.version.title": "Installed versions",
+    "settings.about.update.status_unknown": "Update status unavailable",
+    "settings.about.update.confirm": "The server will restart to install the update. Continue?",
+    "settings.about.update.failed": "The update request failed. Please try again.",
+    "settings.about.github_unavailable": "Could not load details from GitHub.",
 
     // --- End notifications translations
 
@@ -125,10 +189,13 @@
     "login.subtitle": "Please enter the server password to continue",
     "login.button": "Login",
     
-    "login.password.popup.title": "Enter Password",
-    "login.password.popup.text": "Please enter your password to continue",
+    "login.password.popup.title": "Enter your password to unlock this profile.",
+    "login.password.popup.text": "Profile lock is currently enabled.",
     "login.password.popup.placeholder": "Password",
     "login.password.popup.button": "Log In",
+
+    "login.pin.popup.title": "Enter your PIN to unlock this profile.",
+    "login.pin.popup.text": "Profile lock is currently enabled.",
 
     "login.2fa.popup.title": "Enter Code",
     "login.2fa.popup.text": "Please enter the code from your authenticator app to continue",
@@ -138,7 +205,9 @@
     "login.2fa.popup.use-backup": "Use a Backup Code",
     
     "login.error.wrong-code": "The code you entered is incorrect.",
+    "login.error.failed": "Could not log in. Try again.",
     "login.error.wrong-password": "The password you entered is incorrect.",
+    "login.pin.error.invalid": "Incorrect PIN. Please try again.",
 
     // --- End login translations
 
@@ -152,13 +221,26 @@
     // --- Start Fail page translations
     "fail.title": "Backend failed to start",
     "fail.subtitle": "An unexpected error occurred while booting the server.",
+    "fail.backend_start_failed": "The backend failed to start.",
     "fail.subtitle2": "The system could not complete startup. Please try again later.",
     "fail.subtitle3": "If the problem persists, please contact support.",
+    "fail.error_code": "Error code: {{code}}",
+    "fail.stage": "Stage: {{stage}}",
+    "fail.created_at": "Reported at: {{time}}",
     // --- End Fail page translations
 
     // --- Start Account Select translations
     "accountSelect.title": "Who's listening?",
     // --- End Account Select translations
+
+    // --- Start Player translations
+    "player.toast.playback_failed": "OmniPlayr cannot play this track at the moment",
+    "player.toast.server_sync_failed": "OmniPlayr could not sync with the server",
+    "player.sync.device": "another device",
+    "player.sync.playing_on": "Playing on {{device}}",
+    "player.sync.switch_to_this_device": "Switch to this device",
+    "player.sync.play_separately": "Play separately",
+    // --- End Player translations
 
     // --- Start Theme translations
     "settings.theme.dark": "Dark",
@@ -187,6 +269,26 @@
     "settings.profile.logins.this_device": "This device",
 
     "settings.profile.security": "Security",
+    "settings.profile.pin": "PIN",
+    "settings.profile.pin.text": "Use a PIN to lock your profile.",
+    "settings.profile.pin.change": "Change PIN",
+    "settings.profile.pin.set": "Set PIN",
+    "settings.profile.pin.title.current": "Enter Current PIN",
+    "settings.profile.pin.title.new": "Enter New PIN",
+    "settings.profile.pin.title.confirm": "Confirm New PIN",
+    "settings.profile.pin.text.current": "Enter your current PIN to continue.",
+    "settings.profile.pin.text.new": "Choose a PIN length and enter your new PIN.",
+    "settings.profile.pin.text.confirm": "Enter your new PIN again to save it.",
+    "settings.profile.pin.length": "PIN length",
+    "settings.profile.pin.digits": "{{length}} digits",
+    "settings.profile.pin.error.confirm": "The PINs don’t match. Try again.",
+    "settings.profile.pin.toast.changed": "PIN changed. Sign in again with your new PIN.",
+    "settings.profile.pin.toast.set": "PIN set. Sign in again with your new PIN.",
+    "settings.profile.pin.remove": "Remove PIN",
+    "settings.profile.pin.remove.text": "Enter your current PIN, then select Remove PIN. Your profile will no longer require a PIN.",
+    "settings.profile.pin.remove.requires_2fa_disabled": "Turn off two-factor authentication before removing your PIN.",
+    "settings.profile.pin.toast.removed": "PIN removed. Select your profile to sign in again.",
+
     "settings.profile.password": "Password",
     "settings.profile.password.text": "Setting a password can help you prevent unauthorized access to your account.",
 
@@ -194,6 +296,7 @@
     "settings.profile.password.set": "Set Password",
 
     "settings.profile.password.popup.title.change": "Change Password",
+    "settings.profile.password.popup.title.current": "Enter Current Password",
     "settings.profile.password.popup.title.set": "Set Password",
 
     "settings.profile.password.popup.submit.set": "Set Password",
@@ -372,6 +475,18 @@
     "settings.plugins.badge.update": "Update",
     "settings.plugins.badge.install": "Install",
     "settings.plugins.menu.view_registry": "View on Registry",
+    "settings.plugins.menu.delete": "Delete plugin",
+    "settings.plugins.menu.data-remove": "Remove plugin data",
+    "settings.plugins.popup.delete.title": "Delete \"{{plugin}}\"?",
+    "settings.plugins.popup.delete.message": "Are you sure you want to delete \"{{plugin}}\"? The selected components will be uninstalled. Your saved plugin data will be kept if you select \"Delete plugin only\", or permanently removed if you select \"Delete plugin & data\". You'll need to reinstall the plugin to use it again.",
+    "settings.plugins.popup.delete.components": "Select which components to uninstall:",
+    "settings.plugins.popup.delete.frontend": "Frontend",
+    "settings.plugins.popup.delete.backend": "Backend",
+    "settings.plugins.popup.delete.plugin.delete-only": "Delete plugin only",
+    "settings.plugins.popup.delete.plugin.delete": "Delete plugin & data",
+    "settings.plugins.popup.data-remove.title": "Remove data for \"{{plugin}}\"?",
+    "settings.plugins.popup.data-remove.message": "Are you sure you want to permanently remove the saved data for \"{{plugin}}\"? This will not uninstall the plugin or affect its frontend and backend components.",
+    "settings.plugins.popup.data-remove.confirm": "Remove plugin data",
     "settings.plugins.badge.backend_version": "Backend v{{version}}",
     "settings.plugins.badge.frontend_version": "Frontend v{{version}}",
     "settings.plugins.compat.min_version": "Update your OmniPlayr {{type}} to {{version}} or newer to install this plugin. Current: {{current}}.",
@@ -440,4 +555,11 @@
     "settings.language.system": "Use system language",
     "settings.language.system.desc": "Use the language set on your device.",
     // --- End Language translations
+
+    // --- Start Info Bar translations
+    "info-bar.nothing-playing": "Nothing currently playing",
+    "info-bar.now-playing": "Now Playing",
+    "player.actions": "Track actions",
+    "player.current-song": "Current Song",
+    // --- End Info Bar translations
 }

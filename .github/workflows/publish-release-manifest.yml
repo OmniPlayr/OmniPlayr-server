@@ -1,0 +1,118 @@
+name: Publish Release Manifest
+
+on:
+  push:
+    branches:
+      - dev
+      - main
+    paths:
+      - 'backend/config.json'
+      - 'frontend/src/config/version.toml'
+      - 'frontend/src/CHANGELOG.md'
+      - 'docker-compose.yml'
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch to publish
+        required: true
+        default: dev
+        type: choice
+        options:
+          - dev
+          - main
+
+concurrency:
+  group: release-manifest-${{ inputs.branch || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Select branch
+        id: branch
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "name=${{ inputs.branch }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.OMNIPLAYR_RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.OMNIPLAYR_RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Wait for branch to settle
+        run: |
+          echo "Waiting for version/update pushes to settle"
+          sleep 90
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.branch.outputs.name }}
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Generate manifest
+        run: GITHUB_SHA="$(git rev-parse HEAD)" node .github/scripts/generate-release-manifest.js
+        env:
+          GITHUB_REF_NAME: ${{ steps.branch.outputs.name }}
+
+      - name: Create repository zip
+        run: |
+          git archive --format=zip --output=.github/release-output/omniplayr-source.zip HEAD
+
+      - name: Load release metadata
+        id: release
+        run: |
+          while IFS='=' read -r key value; do
+            echo "$key=$value" >> "$GITHUB_OUTPUT"
+          done < .github/release-output/release-env.txt
+
+      - name: Move release tag to current branch head
+        run: |
+          git tag -f "${{ steps.release.outputs.TAG_NAME }}"
+          git push origin "refs/tags/${{ steps.release.outputs.TAG_NAME }}" --force
+
+      - name: Publish release assets
+        run: |
+          TAG="${{ steps.release.outputs.TAG_NAME }}"
+          TITLE="${{ steps.release.outputs.RELEASE_NAME }}"
+          NOTES="Important-file manifest for ${{ steps.branch.outputs.name }} at $(git rev-parse HEAD). Combined SHA256: ${{ steps.release.outputs.MANIFEST_SHA256 }}"
+          NOTES_ARGS=(--notes "$NOTES")
+          if [ "${{ steps.release.outputs.PRERELEASE }}" = "false" ] && [ -s .github/release-output/release-notes.md ]; then
+            NOTES_ARGS=(--notes-file .github/release-output/release-notes.md)
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TITLE" "${NOTES_ARGS[@]}" --latest=false
+            if [ "${{ steps.release.outputs.PRERELEASE }}" = "true" ]; then
+              gh release edit "$TAG" --prerelease
+            else
+              gh release edit "$TAG" --prerelease=false
+            fi
+          else
+            ARGS=("--title" "$TITLE" "${NOTES_ARGS[@]}" "--latest=false")
+            if [ "${{ steps.release.outputs.PRERELEASE }}" = "true" ]; then
+              ARGS+=("--prerelease")
+            fi
+            gh release create "$TAG" "${ARGS[@]}"
+          fi
+
+          gh release upload "$TAG" \
+            .github/release-output/manifest.json#manifest.json \
+            .github/release-output/omniplayr-source.zip#omniplayr-source.zip \
+            --clobber
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}

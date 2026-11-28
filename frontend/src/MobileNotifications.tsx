@@ -2,54 +2,52 @@ import './styles/Notifications.css';
 import * as LucideIcons from 'lucide-react';
 import type { LucideProps } from 'lucide-react';
 import { ExternalLink, Trash2, RefreshCw  } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import type { ComponentType } from 'react';
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useState } from 'react';
 import { useNotificationsContext } from './modules/NotificationsContext';
-import { toAction } from './modules/useNotifications';
+import { toAction, type Notification } from './modules/useNotifications';
+import { NotificationListActions, NotificationText, useOpenNotification } from './NotificationActions';
 import { useTranslation } from 'react-i18next';
 
 const SWIPE_MAX = 80;
 const SWIPE_THRESHOLD = SWIPE_MAX * 0.5;
 
-type DeletingPhase = 'sliding' | 'collapsing';
-
-import { useState } from 'react';
+type NotificationSwipe = {
+    card: HTMLDivElement;
+    touchId: number;
+    x: number;
+    y: number;
+    axis?: 'x' | 'y';
+};
 
 function MobileNotifications() {
-    const navigate = useNavigate();
+    const openNotification = useOpenNotification();
     const [searchParams] = useSearchParams();
     const highlightId = searchParams.get('highlight') ? Number(searchParams.get('highlight')) : null;
-    const { notifications, deleteNotification, markRead } = useNotificationsContext();
-    const [swipeX, setSwipeX] = useState<Record<number, number>>({});
-    const [isSwiping, setIsSwiping] = useState<Record<number, boolean>>({});
-    const [deletingPhase, setDeletingPhase] = useState<Record<number, DeletingPhase>>({});
-    const touchStartX = useRef<Record<number, number>>({});
-    const touchBaseX = useRef<Record<number, number>>({});
+    const { notifications, deleteNotification, refreshNotifications, connected } = useNotificationsContext();
+    const swipe = useRef<NotificationSwipe | null>(null);
+    const suppressedAction = useRef<{ id: number; until: number } | null>(null);
     const highlightRef = useRef<HTMLDivElement | null>(null);
-    const { refreshNotifications } = useNotificationsContext();
     const containerRef = useRef<HTMLDivElement>(null);
     const pullStartY = useRef(-1);
     const [pullDistance, setPullDistance] = useState(0);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const PULL_THRESHOLD = 72;
-    const activeSwipeId = useRef<number | null>(null);
 
     const {t} = useTranslation();
 
     const handleContainerTouchStart = (e: React.TouchEvent) => {
-        if (activeSwipeId.current !== null) return;
-
         const scrollTop = containerRef.current?.scrollTop ?? 0;
-        if (scrollTop <= 0) {
+        if (scrollTop <= 0 && e.touches.length === 1) {
             pullStartY.current = e.touches[0].clientY;
         } else {
             pullStartY.current = -1;
         }
     };
     const handleContainerTouchMove = (e: React.TouchEvent) => {
-        if (activeSwipeId.current !== null) return;
-        if (pullStartY.current < 0) return;
+        if (swipe.current && swipe.current.axis !== 'y') return;
+        if (pullStartY.current < 0 || e.touches.length !== 1) return;
 
         const delta = e.touches[0].clientY - pullStartY.current;
         if (delta > 0) {
@@ -58,9 +56,7 @@ function MobileNotifications() {
     };
 
     const handleContainerTouchEnd = () => {
-        if (activeSwipeId.current !== null) return;
-
-        if (pullDistance >= PULL_THRESHOLD) {
+        if (pullStartY.current >= 0 && pullDistance >= PULL_THRESHOLD) {
             setIsRefreshing(true);
             refreshNotifications();
             setTimeout(() => setIsRefreshing(false), 1200);
@@ -69,13 +65,9 @@ function MobileNotifications() {
         pullStartY.current = -1;
     };
 
-    const handleAction = (id: number, action_type: string | null, action_url: string | null) => {
-        if (swipeX[id] !== 0 && swipeX[id] !== undefined) return;
-        const action = toAction(action_type, action_url);
-        if (!action) return;
-        markRead(id);
-        if (action.type === 'external') window.open(action.url, '_blank');
-        else if (action.type === 'internal') navigate(action.path);
+    const handleAction = (notification: Notification, card: HTMLDivElement) => {
+        if (card.hasAttribute('data-dismissing') || (suppressedAction.current?.id === notification.id && suppressedAction.current.until > performance.now())) return;
+        openNotification(notification);
     };
 
     const resolveIcon = (name: string): ComponentType<LucideProps> | null => {
@@ -86,76 +78,69 @@ function MobileNotifications() {
         return null;
     };
 
-    const triggerDelete = (id: number) => {
-        setDeletingPhase(prev => ({ ...prev, [id]: 'collapsing' }));
-        setSwipeX(prev => ({ ...prev, [id]: -window.innerWidth }));
-
-        setTimeout(() => {
-            deleteNotification(id);
-            setDeletingPhase(prev => { const next = { ...prev }; delete next[id]; return next; });
-            setSwipeX(prev => { const next = { ...prev }; delete next[id]; return next; });
-        }, 350);
-    };
-
-    useEffect(() => {
-        notifications
-            .filter(n => !n.read && !toAction(n.action_type, n.action_url))
-            .forEach(n => markRead(n.id));
-    }, []);
-
     useEffect(() => {
         if (highlightRef.current) {
             highlightRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
     }, [highlightId, notifications.length]);
 
-    const handleTouchStart = (id: number, e: React.TouchEvent) => {
-        if (isRefreshing) return;
-        if (activeSwipeId.current !== null && activeSwipeId.current !== id) return;
-        if (pullStartY.current >= 0) return;
-
-        activeSwipeId.current = id;
-
-        touchStartX.current[id] = e.touches[0].clientX;
-        touchBaseX.current[id] = swipeX[id] ?? 0;
-        setIsSwiping(prev => ({ ...prev, [id]: true }));
+    const cancelSwipe = () => {
+        const gesture = swipe.current;
+        swipe.current = null;
+        if (!gesture) return;
+        gesture.card.removeAttribute('data-swiping');
+        gesture.card.style.removeProperty('--notification-swipe-x');
     };
 
-    const handleTouchMove = (id: number, e: React.TouchEvent) => {
-        if (activeSwipeId.current !== id) return;
-
-        const delta = e.touches[0].clientX - touchStartX.current[id];
-        const newX = Math.min(0, Math.max(-SWIPE_MAX, touchBaseX.current[id] + delta));
-        setSwipeX(prev => ({ ...prev, [id]: newX }));
+    const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+        cancelSwipe();
+        if (!connected || isRefreshing || e.touches.length !== 1 || e.currentTarget.hasAttribute('data-dismissing')) return;
+        const touch = e.touches[0];
+        swipe.current = { card: e.currentTarget, touchId: touch.identifier, x: touch.clientX, y: touch.clientY };
     };
 
-    const handleTouchEnd = (id: number) => {
-        if (activeSwipeId.current !== id) return;
-
-        setIsSwiping(prev => ({ ...prev, [id]: false }));
-        activeSwipeId.current = null;
-
-        const current = swipeX[id] ?? 0;
-        if (Math.abs(current) >= SWIPE_THRESHOLD) {
-            triggerDelete(id);
-        } else {
-            setSwipeX(prev => ({ ...prev, [id]: 0 }));
+    const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+        const gesture = swipe.current;
+        if (!gesture || gesture.card !== e.currentTarget || e.touches.length !== 1) return;
+        const touch = e.touches[0];
+        if (touch.identifier !== gesture.touchId) return;
+        const x = touch.clientX - gesture.x;
+        const y = touch.clientY - gesture.y;
+        if (!gesture.axis && Math.max(Math.abs(x), Math.abs(y)) >= 7) {
+            gesture.axis = Math.abs(x) > Math.abs(y) ? 'x' : 'y';
+            if (gesture.axis === 'x') {
+                gesture.card.setAttribute('data-swiping', '');
+                pullStartY.current = -1;
+                setPullDistance(0);
+            }
         }
+        if (gesture.axis !== 'x') return;
+        const offset = Math.min(0, Math.max(-SWIPE_MAX, x));
+        gesture.card.style.setProperty('--notification-swipe-x', `${offset}px`);
     };
 
-    const renderText = (text: string): React.ReactNode => {
-        const parts = text.split(/(<highlight>.*?<\/highlight>|<link href=".*?">.*?<\/link>)/g);
-        return parts.map((part, i) => {
-            const highlightMatch = part.match(/^<highlight>(.*?)<\/highlight>$/);
-            if (highlightMatch) {
-                return <span key={i} className="mobile-notification-highlight">{highlightMatch[1]}</span>;
+    const handleTouchEnd = (id: number, e: React.TouchEvent<HTMLDivElement>) => {
+        const gesture = swipe.current;
+        if (!gesture || gesture.card !== e.currentTarget) return;
+        const touch = Array.from(e.changedTouches).find(touch => touch.identifier === gesture.touchId);
+        if (gesture.axis === 'x') suppressedAction.current = { id, until: performance.now() + 200 };
+        if (gesture.axis !== 'x' || !touch || gesture.x - touch.clientX < SWIPE_THRESHOLD) {
+            cancelSwipe();
+            return;
+        }
+        swipe.current = null;
+        gesture.card.removeAttribute('data-swiping');
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            deleteNotification(id);
+            return;
+        }
+        gesture.card.setAttribute('data-dismissing', '');
+        window.setTimeout(() => {
+            if (!deleteNotification(id)) {
+                gesture.card.removeAttribute('data-dismissing');
+                gesture.card.style.removeProperty('--notification-swipe-x');
             }
-            const linkMatch = part.match(/^<link href="(.*?)">(.*?)<\/link>$/);
-            if (linkMatch) {
-                return <a key={i} href={linkMatch[1]} target="_blank" rel="noreferrer" className="mobile-notification-link">{linkMatch[2]}</a>;
-            }
-            return part;
-        });
+        }, 150);
     };
 
     const formatExactDate = (dateStr: string) => {
@@ -211,12 +196,19 @@ function MobileNotifications() {
 
     return (
     <div className="mobile-notifications">
-            <h1 className="mobile-notifications-title">{t('notifications.title')}</h1>
+            <div className="mobile-notifications-heading">
+                <h1 className="mobile-notifications-title">{t('notifications.title')}</h1>
+                <NotificationListActions />
+            </div>
             <div className={`mobile-notifications-list${notifications.length === 0 ? ' mobile-no-notifications' : ''}`} 
                 ref={containerRef}
                 onTouchStart={handleContainerTouchStart}
                 onTouchMove={handleContainerTouchMove}
                 onTouchEnd={handleContainerTouchEnd}
+                onTouchCancel={() => {
+                    pullStartY.current = -1;
+                    setPullDistance(0);
+                }}
             >
                 <div
                     className="pull-to-refresh-indicator"
@@ -242,9 +234,6 @@ function MobileNotifications() {
 
                         {items.map((notification) => {
                             const IconComponent = resolveIcon(notification.icon);
-                            const x = swipeX[notification.id] ?? 0;
-                            const swiping = isSwiping[notification.id] ?? false;
-                            const phase = deletingPhase[notification.id];
                             const action = toAction(notification.action_type, notification.action_url);
                             const isHighlighted = highlightId === notification.id;
 
@@ -252,33 +241,30 @@ function MobileNotifications() {
                                 <div
                                     key={notification.id}
                                     ref={isHighlighted ? highlightRef : null}
-                                    className={`mobile-notification-swipe-wrapper${phase === 'collapsing' ? ' mobile-notification-collapsing' : ''}`}
+                                    className="mobile-notification-swipe-wrapper"
                                 >
                                     <div className="mobile-notification-delete-bg">
                                         <Trash2 className="mobile-notification-delete-icon" />
                                     </div>
 
                                     <div
-                                        className={`mobile-notification-item${action ? ' mobile-notification-clickable' : ''}${!notification.read ? ' mobile-notification-unread' : ''}${isHighlighted ? ' mobile-notification-highlighted' : ''}`}
-                                        style={{
-                                            transform: `translateX(${x}px)`,
-                                            transition: swiping ? 'none' : 'transform 0.22s ease-in-out',
-                                        }}
-                                        onClick={() => handleAction(notification.id, notification.action_type, notification.action_url)}
-                                        onTouchStart={(e) => handleTouchStart(notification.id, e)}
-                                        onTouchMove={(e) => handleTouchMove(notification.id, e)}
-                                        onTouchEnd={() => handleTouchEnd(notification.id)}
+                                        className={`mobile-notification-item mobile-notification-clickable${!notification.read ? ' mobile-notification-unread' : ''}${isHighlighted ? ' mobile-notification-highlighted' : ''}`}
+                                        onClick={e => handleAction(notification, e.currentTarget)}
+                                        onTouchStart={handleTouchStart}
+                                        onTouchMove={handleTouchMove}
+                                        onTouchEnd={e => handleTouchEnd(notification.id, e)}
+                                        onTouchCancel={cancelSwipe}
                                         title={formatExactDate(notification.created_at)}
                                     >
                                         {IconComponent && <IconComponent className="mobile-notification-icon" />}
 
                                         <div className="mobile-notification-content">
-                                            <h3 className="mobile-notification-title">
+                                            <button type="button" className="mobile-notification-title notification-title-button">
                                                 {notification.title}
-                                            </h3>
+                                            </button>
 
                                             <p className="mobile-notification-text">
-                                                {renderText(notification.text)}
+                                                <NotificationText text={notification.text} />
                                             </p>
 
                                             <span className="mobile-notification-timestamp" title={formatExactDate(notification.created_at)}>

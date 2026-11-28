@@ -1,24 +1,15 @@
 import '../styles/settings/Profile.css';
 import api from '../modules/api';
-import { useEffect, useState, useRef, Fragment } from 'react';
+import { startTransition, useEffect, useState, useRef, Fragment } from 'react';
+import { useNavigate } from 'react-router-dom';
 import defaultPfp from '../assets/images/default-pfp-dark.svg';
 import { Tooltip } from 'react-tooltip';
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, Info, Pencil, Upload, X } from 'lucide-react';
-import { getAccount } from '../modules/account';
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, Pencil, Upload, X } from 'lucide-react';
+import { clearAccount, getAccount } from '../modules/account';
+import PinPopup from '../modules/PinPopup';
 import { useTranslation } from 'react-i18next';
 import { createPopup, closePopup } from '../modules/PopupContext';
 import { makeToast } from '@wokki20/jspt';
-
-let cachedAccount: any = null;
-let fetchPromise: Promise<any> | null = null;
-
-async function loadAccount() {
-    if (!fetchPromise) {
-        fetchPromise = api("get_account", undefined, { account_id: "me" });
-    }
-    cachedAccount = await fetchPromise;
-    return cachedAccount;
-}
 
 function parseDevice(userAgent: string | null, t: any): { name: string; browser: string } {
     if (!userAgent) return { name: t('settings.profile.device_unknown'), browser: t('settings.profile.browser_unknown') };
@@ -76,9 +67,16 @@ function parseDevice(userAgent: string | null, t: any): { name: string; browser:
 }
 
 type SortKey = 'token' | 'device' | 'date' | 'protected' | 'revoked';
+type ChangePinStep =
+    | { step: 'current' }
+    | { step: 'new'; currentCredential?: string; pinLength: 4 | 6 }
+    | { step: 'confirm'; currentCredential?: string; pin: string }
+    | { step: 'remove' };
 
 function Profile() {
-    const [account, setAccount] = useState<any>(cachedAccount);
+    const navigate = useNavigate();
+    const [account, setAccount] = useState<any>(null);
+    const [changePin, setChangePin] = useState<ChangePinStep | null>(null);
     const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'date', dir: 'desc' });
     const [deletingTokens, setDeletingTokens] = useState<Set<string>>(new Set());
     const [editing, setEditing] = useState(false);
@@ -88,15 +86,12 @@ function Profile() {
     const [editAbout, setEditAbout] = useState('');
     const [editAvatar, setEditAvatar] = useState<string | null>(null);
 
-    const [enabled2FA, setEnabled2FA] = useState(false);
-
     const avatarInputRef = useRef<HTMLInputElement>(null);
 
     const { t } = useTranslation();
 
     useEffect(() => {
-        if (account) return;
-        loadAccount().then(setAccount);
+        api("get_account", undefined, { account_id: "me" }).then(setAccount);
     }, []);
 
     const startEditing = () => {
@@ -120,8 +115,7 @@ function Profile() {
             };
             if (editAvatar !== null) payload.avatar_b64 = editAvatar;
             const updated = await api("/accounts/" + account?.id, payload, undefined, true, false, 'PATCH') as object;
-            cachedAccount = { ...cachedAccount, ...updated };
-            setAccount(cachedAccount);
+            setAccount((prev: any) => ({ ...prev, ...updated }));
             setEditing(false);
             setEditAvatar(null);
         } finally {
@@ -139,16 +133,20 @@ function Profile() {
 
     const revokeToken = async (tokenStr: string) => {
         await api("/accounts/revoke", { token: tokenStr });
-        cachedAccount = { ...cachedAccount, tokens: cachedAccount.tokens.map((t: any) => t.token === tokenStr ? { ...t, revoked: true } : t) };
-        setAccount(cachedAccount);
+        setAccount((prev: any) => ({
+            ...prev,
+            tokens: prev.tokens.map((t: any) => t.token === tokenStr ? { ...t, revoked: true } : t),
+        }));
     };
 
     const deleteToken = async (tokenStr: string) => {
         await api("/accounts/delete_token", { token: tokenStr });
         setDeletingTokens(prev => new Set(prev).add(tokenStr));
         setTimeout(() => {
-            cachedAccount = { ...cachedAccount, tokens: cachedAccount.tokens.filter((t: any) => t.token !== tokenStr) };
-            setAccount(cachedAccount);
+            setAccount((prev: any) => ({
+                ...prev,
+                tokens: prev.tokens.filter((t: any) => t.token !== tokenStr),
+            }));
             setDeletingTokens(prev => { const next = new Set(prev); next.delete(tokenStr); return next; });
         }, 1000);
     };
@@ -175,131 +173,6 @@ function Profile() {
             default: return 0;
         }
     });
-
-    function openChangePasswordPopup(password_protected: boolean, incorrect_current_password: boolean = false, something_wrong: boolean = false) {
-        const formRef = { current_password: '', new_password: ''};
-        
-        function ChangePasswordPopup() {
-            const [current_password, setCurrentPassword] = useState('');
-            const [new_password, setNewPassword] = useState('');
-            const [confirm_password, setConfirmPassword] = useState('');
-            const [confirmPasswordError, setConfirmPasswordError] = useState(false);
-
-            function handleCurrentPasswordChange(e: any) {
-                setCurrentPassword(e.target.value);
-                formRef.current_password = e.target.value;
-            }
-
-            function handleNewPasswordChange(e: any) {
-                setNewPassword(e.target.value);
-                formRef.new_password = e.target.value;
-            }
-
-            function handleConfirmPasswordChange(e: any) {
-                setConfirmPassword(e.target.value);
-
-                if (e.target.value !== new_password) {
-                    setConfirmPasswordError(true);
-                } else {
-                    setConfirmPasswordError(false);
-                }
-            }
-
-            return (
-                <div className='change-password-popup-content'>
-                    <h2 className='change-password-popup-title'>{password_protected ? t('settings.profile.password.popup.title.change') : t('settings.profile.password.popup.title.set')}</h2>
-                    <p className='change-password-popup-text'>{t('settings.profile.password.popup.text')}</p>
-                    <div className='change-password-popup-inputs'>
-                        {password_protected && 
-                            <>
-                            <div className='change-password-popup-group'>
-                                <p>{t('settings.profile.password.popup.text.current')}</p>
-                                <input
-                                    type='password'
-                                    placeholder={t('settings.profile.password.popup.placeholder.current')}
-                                    onChange={handleCurrentPasswordChange}
-                                    value={current_password}
-                                    autoComplete='current-password'
-                                    id="user-password"
-                                    name="user-password"
-                                />
-                            </div>
-                            <div className='change-password-popup-separator' />
-                            </>
-                        }
-                        <div className='change-password-popup-group'>
-                            <p>{t('settings.profile.password.popup.text.new')}</p>
-                            <input
-                                type='password'
-                                placeholder={t('settings.profile.password.popup.placeholder.new')}
-                                onChange={handleNewPasswordChange}
-                                value={new_password}
-                                autoComplete='new-password'
-                                id="user-new-password"
-                                name="user-new-password"
-                            />
-                        </div>
-                        <div className='change-password-popup-group'>
-                            <p>{t('settings.profile.password.popup.text.confirm')}</p>
-                            <input
-                                type='password'
-                                placeholder={t('settings.profile.password.popup.placeholder.confirm')}
-                                onChange={handleConfirmPasswordChange}
-                                value={confirm_password}
-                                autoComplete='new-password'
-                                id="user-confirm-password"
-                                name="user-confirm-password"
-                            />
-                        </div>
-                    </div>
-                    {confirmPasswordError && 
-                        <div className="change-password-popup-error">
-                            <Info className='change-password-popup-error-icon' />
-                            <p className='change-password-popup-error-text'>{t('settings.profile.password.popup.error.confirm')}</p>
-                        </div>
-                    }
-                    {incorrect_current_password && 
-                        <div className="change-password-popup-error">
-                            <Info className='change-password-popup-error-icon' />
-                            <p className='change-password-popup-error-text'>{t('settings.profile.password.popup.error.current')}</p>
-                        </div>
-                    }
-                    {something_wrong && 
-                        <div className="change-password-popup-error">
-                            <Info className='change-password-popup-error-icon' />
-                            <p className='change-password-popup-error-text'>{t('settings.profile.password.popup.error.wrong')}</p>
-                        </div>
-                    }
-                </div>
-            );
-        }
-
-        createPopup({
-            id: 'change-password',
-            title: password_protected ? t('settings.profile.password.popup.title.change') : t('settings.profile.password.popup.title.set'),
-            close_button: true,
-            mobileFullscreen: true,
-            content: <ChangePasswordPopup />,
-            buttons: [
-                {
-                    label: t('common.cancel'),
-                    type: 'secondary',
-                    onClick: () => closePopup('change-password'),
-                },
-                {
-                    label: password_protected ? t('settings.profile.password.popup.submit.change') : t('settings.profile.password.popup.submit.set'),
-                    type: 'primary',
-                    onClick: async () => {
-                        if (password_protected) {
-                            await changePassword(formRef.current_password, formRef.new_password);
-                        } else {
-                            await setPassword(formRef.new_password);
-                        }
-                    },
-                },
-            ]
-        })
-    }
 
     function openEnable2FAPopup(previous_response: any = null) {
         const response_2fa_ref = { message: '', secret: '', qr: '' };
@@ -453,6 +326,7 @@ function Profile() {
         const confirmPopup = async () => {
             const res = await api(`/accounts/${account?.id}/2fa`, { code: response_2fa_ref.code });
             if (res === "success") {
+                setAccount((prev: any) => ({ ...prev, two_factor_enabled: true }));
                 closePopup('check-2fa-code');
                 makeToast({
                     message: t('settings.profile.2fa.toast.enabled'),
@@ -573,6 +447,7 @@ function Profile() {
         const confirmDelete = async () => {
             const res = await api(`/accounts/${account?.id}/2fa`, { code: response_2fa_ref.code }, undefined, false, false, 'DELETE');
             if (res === "success") {
+                setAccount((prev: any) => ({ ...prev, two_factor_enabled: false }));
                 closePopup('disable-2fa');
                 makeToast({
                     message: t('settings.profile.2fa.toast.disabled'),
@@ -606,34 +481,133 @@ function Profile() {
         })
     }
 
-    const changePassword = async (current_password: string, new_password: string) => {
-        const res = await api(`/accounts/${account?.id}`, { old_password: current_password, password: new_password }, undefined, false, false, 'PATCH');
-        if (res === null) {
-            openChangePasswordPopup(true, true, false);
-        } else {
-            closePopup('change-password');
-            makeToast({ message: t('settings.profile.password.toast.changed'), style: "default", duration: 5000 });
+    const pinLength = account?.pin_length ?? null;
+    const hasLegacyPassword = account?.password_protected && pinLength === null;
+
+    function openChangePin() {
+        setChangePin(account.password_protected ? { step: 'current' } : { step: 'new', pinLength: 4 });
+    }
+
+    async function checkCurrentCredential(credential: string) {
+        try {
+            const response = await api('/accounts/verify_password', { user_id: account.id, password: credential });
+            return response === 'match';
+        } catch {
+            return t('settings.profile.password.popup.error.wrong');
         }
     }
 
-    const setPassword = async (new_password: string) => {
-        const res = await api(`/accounts/${account?.id}`, { password: new_password }, undefined, false, false, 'PATCH');
-        if (res === null) {
-            openChangePasswordPopup(false, false, true);
-        } else {
-            closePopup('change-password');
-            makeToast({ message: t('settings.profile.password.toast.set'), style: "default", duration: 5000 });
-        }
+    async function verifyCurrentCredential(credential: string) {
+        const result = await checkCurrentCredential(credential);
+        if (result !== true) return result;
+        setChangePin({ step: 'new', currentCredential: credential, pinLength: pinLength === 6 ? 6 : 4 });
+        return true;
     }
 
-    const handlePassword = () => {
-        openChangePasswordPopup(account?.password_protected);
+    async function updatePin(pin: string, currentCredential: string | undefined, successMessage: string) {
+        const sessionToken = getAccount();
+        try {
+            const updated = await api(
+                `/accounts/${account.id}`,
+                { password: pin, old_password: currentCredential },
+                undefined,
+                true,
+                false,
+                'PATCH',
+            );
+            if (!updated) return t('settings.profile.password.popup.error.wrong');
+        } catch (error) {
+            if (pin === '' && (error as { status?: number })?.status === 409) {
+                setAccount((prev: any) => ({ ...prev, two_factor_enabled: true }));
+                return t('settings.profile.pin.remove.requires_2fa_disabled');
+            }
+            return t('settings.profile.password.popup.error.wrong');
+        }
+
+        setChangePin(null);
+        if (getAccount() === sessionToken) {
+            clearAccount();
+            startTransition(() => {
+                navigate('/', { replace: true });
+                window.dispatchEvent(new Event('account-switched'));
+            });
+        }
+        makeToast({
+            message: successMessage,
+            style: 'default',
+            duration: 5000,
+        });
+        return true;
+    }
+
+    async function savePin(confirmedPin: string) {
+        if (changePin?.step !== 'confirm') return false;
+
+        const { pin, currentCredential } = changePin;
+        if (confirmedPin !== pin) return t('settings.profile.pin.error.confirm');
+        return updatePin(pin, currentCredential, t(currentCredential ? 'settings.profile.pin.toast.changed' : 'settings.profile.pin.toast.set'));
+    }
+
+    async function removePin(credential: string) {
+        if (account.two_factor_enabled) return t('settings.profile.pin.remove.requires_2fa_disabled');
+        const sessionToken = getAccount();
+        const result = await checkCurrentCredential(credential);
+        if (result !== true) return result;
+        if (getAccount() !== sessionToken) return t('settings.profile.password.popup.error.wrong');
+        return updatePin('', credential, t('settings.profile.pin.toast.removed'));
     }
 
     const displayAvatar = editAvatar ?? account?.avatar_b64 ?? defaultPfp;
 
     return (
         <>
+            {changePin?.step === 'current' && (
+                <PinPopup
+                    key="current"
+                    pin_length={pinLength}
+                    title={t(hasLegacyPassword ? 'settings.profile.password.popup.title.current' : 'settings.profile.pin.title.current')}
+                    description={t(hasLegacyPassword ? 'settings.profile.password.popup.text.current' : 'settings.profile.pin.text.current')}
+                    placeholder={t('settings.profile.password.popup.placeholder.current')}
+                    onEnter={verifyCurrentCredential}
+                    onClose={() => setChangePin(null)}
+                />
+            )}
+            {changePin?.step === 'new' && (
+                <PinPopup
+                    key="new"
+                    pin_length={changePin.pinLength}
+                    title={t('settings.profile.pin.title.new')}
+                    description={t('settings.profile.pin.text.new')}
+                    onPinLengthChange={(length) => setChangePin({ ...changePin, pinLength: length })}
+                    onEnter={async (pin) => {
+                        setChangePin({ step: 'confirm', currentCredential: changePin.currentCredential, pin });
+                        return true;
+                    }}
+                    onClose={() => setChangePin(null)}
+                />
+            )}
+            {changePin?.step === 'confirm' && (
+                <PinPopup
+                    key="confirm"
+                    pin_length={changePin.pin.length}
+                    title={t('settings.profile.pin.title.confirm')}
+                    description={t('settings.profile.pin.text.confirm')}
+                    onEnter={savePin}
+                    onClose={() => setChangePin(null)}
+                />
+            )}
+            {changePin?.step === 'remove' && pinLength !== null && (
+                <PinPopup
+                    key="remove"
+                    pin_length={pinLength}
+                    title={t('settings.profile.pin.remove')}
+                    description={t('settings.profile.pin.remove.text')}
+                    submitLabel={t('settings.profile.pin.remove')}
+                    submitVariant="danger"
+                    onEnter={removePin}
+                    onClose={() => setChangePin(null)}
+                />
+            )}
             {!account && <div>{t('common.loading')}</div>}
             {account &&
                 <div className='profile-section'>
@@ -700,17 +674,34 @@ function Profile() {
                         <p className='profile-security-title'>{t('settings.profile.security')}</p>
                         <div className='profile-security-item'>
                             <div className="profile-security-item-title-text">
-                                <p className='profile-security-item-title'>{t('settings.profile.password')}</p>
-                                <p className='profile-security-item-text'>{t('settings.profile.password.text')}</p>
+                                <p className='profile-security-item-title'>{t(hasLegacyPassword ? 'settings.profile.password' : 'settings.profile.pin')}</p>
+                                <p className='profile-security-item-text'>{t(hasLegacyPassword ? 'settings.profile.password.text' : 'settings.profile.pin.text')}</p>
+                                {pinLength !== null && account.two_factor_enabled && (
+                                    <p className='profile-security-item-text'>{t('settings.profile.pin.remove.requires_2fa_disabled')}</p>
+                                )}
                             </div>
-                            <button className='profile-security-password-button' onClick={handlePassword}>{account?.password_protected ? t('settings.profile.password.change') : t('settings.profile.password.set')}</button>
+                            <div className='profile-security-actions'>
+                                <button className='profile-security-password-button' onClick={openChangePin}>
+                                    {t(pinLength !== null ? 'settings.profile.pin.change' : 'settings.profile.pin.set')}
+                                </button>
+                                {pinLength !== null && (
+                                    <button
+                                        type='button'
+                                        data-type='danger'
+                                        disabled={account.two_factor_enabled}
+                                        onClick={() => setChangePin({ step: 'remove' })}
+                                    >
+                                        {t('settings.profile.pin.remove')}
+                                    </button>
+                                )}
+                            </div>
                         </div>
                         <div className='profile-security-item'>
                             <div className="profile-security-item-title-text">
                                 <p className='profile-security-item-title'>{t('settings.profile.2fa')}</p>
                                 <p className='profile-security-item-text'>{t('settings.profile.2fa.text')}</p>
                             </div>
-                            <button className='profile-security-2fa-button' onClick={account?.two_factor_enabled ? () => disable2FAPopup() : () => openEnable2FAPopup(null)}>{account?.two_factor_enabled || enabled2FA ? t('settings.profile.2fa.disable') : t('settings.profile.2fa.set')}</button>
+                            <button className='profile-security-2fa-button' onClick={account.two_factor_enabled ? () => disable2FAPopup() : () => openEnable2FAPopup(null)}>{account.two_factor_enabled ? t('settings.profile.2fa.disable') : t('settings.profile.2fa.set')}</button>
                         </div>
                     </div>
                     <div className='profile-tokens'>

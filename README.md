@@ -1,98 +1,44 @@
-# OmniPlayr 🎵
+# OmniPlayr
 
-> A self-hosted, extensible media platform - unify audio streaming from multiple sources.
+OmniPlayr is a self-hosted music player. Plugins connect your music sources, and you can play them through the same web app on your computer or phone.
 
-OmniPlayr is a **self-hosted, plugin-based audio platform** that lets you stream and manage audio from different sources through a single, consistent API. The backend, web UI, and plugin system are fully functional, and the project is designed for developers to add new plugins and extend the platform.
+![Illustration of the OmniPlayr player](frontend/src/assets/images/releases/player.svg)
 
----
+## Getting started
 
-## ⚠️ Work in Progress
+You'll need [Docker](https://docs.docker.com/get-docker/) with Docker Compose, Git, and Python 3.12 or newer.
 
-This project is under active development. The **streaming backend, web UI, and plugin system are working**. Contributions, ideas, and plugins are highly welcome.
-
----
-
-## ✅ Features
-
-- 🔌 **Plugin architecture** - easily add new audio sources
-- 🎧 **Unified streaming API** - clients can access audio without knowing the source plugin
-- 📦 **Self-hosted** - deploy with Docker or Python
-- 🌐 **Web UI** - control your audio from any device
-
----
-
-## 🛠 Plugin Support
-
-Each audio source is implemented as a plugin. The **MP3 plugin is fully functional**, and more sources can be added easily.
-
-| Plugin | Status | Plugin |
-|---|---|---|
-| Local MP3 / files | ✅ Functional | [mp3@built-in](https://omniplayr.wokki20.nl/packages/package/mp3@built-in) |
-| Spotify | ✅ Functional | [spotify@built-in](https://omniplayr.wokki20.nl/packages/package/spotify@built-in) |
-| YouTube Music | 🔜 Planned | No plugin yet |
-| Amazon Music | 🔜 Planned | No plugin yet |
-| SoundCloud | 🟧 Not Fully Tested | [soundcloud@built-in](https://omniplayr.wokki20.nl/packages/package/soundcloud@built-in) |
-
----
-
-## 🚀 Getting Started
-
-### Requirements
-
-- [Docker](https://docs.docker.com/get-docker/) & Docker Compose  
-- Python 3.12+  
-
-### Quick Start
-
-```
+```sh
 git clone https://github.com/OmniPlayr/OmniPlayr-server.git
 cd OmniPlayr-server
 python3 setup.py
 ```
 
-The setup script installs dependencies and launches the setup wizard. Follow the instructions to get started.
+The setup script opens a wizard. Once it finishes, go to [localhost:8223](http://localhost:8223).
 
-Once ready, open your browser:
+You can also start an existing Docker Compose setup directly.
 
-```
-http://localhost:8223
-```
-
-### Manual Docker Start
-
-```
+```sh
 docker compose up -d
 ```
 
----
+## Release notes
 
-## 📂 Project Structure
+The [changelog](frontend/src/CHANGELOG.md) has the highlights for the next main release. The release workflow publishes it to GitHub, and the app uses the notes for the version you have installed. Look for **What's new** in Settings → About.
 
-```
-OmniPlayr/
-├── frontend/          # Web UI
-├── backend/           # API server
-├── setup/             # Setup wizard
-├── db/                # PostgreSQL data (auto-created)
-├── docker-compose.yml
-├── Dockerfile
-└── setup.py           # Entry point
-```
+When preparing a release, give the changelog a title and a short intro, then use a section for each change worth calling out. The workflow adds the version from the build.
 
----
+## Where things live
 
-## 🤝 Contributing
+- `frontend/` contains the web player and settings.
+- `backend/` runs the API and streaming backend.
+- `setup/` contains the setup wizard and its helpers.
+- `db/` is created by Docker for PostgreSQL data.
 
-OmniPlayr is designed to be **developer-friendly**. You can:
+## Contributing
 
-- Create new **plugins** for any audio source
-- Add features to the **backend**
-- Build or improve the **web UI**
+OmniPlayr is still in development. Issues and pull requests are welcome. If you're writing a frontend plugin, see how to [add track actions](https://omniplayr.wokki20.nl/docs/plugins/building/frontend/ui.html#adding-a-track-action) to the mobile player and desktop InfoBar.
 
-Pull requests and issues are welcome. If you want to discuss a new plugin or feature, open an issue first.
-
----
-
-## 📜 License
+## License
 
 [MIT](LICENSE)

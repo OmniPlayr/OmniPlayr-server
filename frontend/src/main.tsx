@@ -1,9 +1,10 @@
+// Parser Action
+// @devonly.look-for-start
 import './i18n'
-import { StrictMode, useEffect, useState, useRef } from 'react'
+import { StrictMode, useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
 import { createRoot } from 'react-dom/client'
 import 'normalize.css';
-import './styles/index.css'
 import './styles/themes/light.css'
 import './styles/themes/dark.css'
 import './styles/themes/transparent.css'
@@ -13,13 +14,21 @@ import AccountSelect from './AccountSelect.tsx';
 import Dashboard from './Dashboard.tsx';
 import {Player} from './Player.tsx';
 import Sidebar from './Sidebar.tsx';
+import Infobar from './Infobar.tsx';
 import BottomNav from './BottomNav.tsx';
 import { getAccount } from './modules/account.ts';
-import { getPluginsMenuItems, getRoutes, getTab, getTabByUrl, notifyPluginsLoaded } from './modules/plugins';
+import {
+    getPluginsMenuItems,
+    getRoutes,
+    getTab,
+    getTabByUrl,
+    notifyPluginsLoaded,
+} from '@omniplayr/plugins';
 import { usePlugins } from './modules/usePlugins';
 import { setNavigate } from './modules/navigate';
 import { useSearchParams } from "react-router-dom";
 import api from './modules/api.ts';
+import { getConfig } from './modules/config.ts';
 import Header from './Header.tsx';
 import Settings from './Settings.tsx';
 import { initSafeMode } from './modules/safeMode';
@@ -27,12 +36,24 @@ import Shutdown from './Shutdown.tsx';
 import { generateCssVars } from './modules/customColor.ts';
 import MobileNotifications from './MobileNotifications.tsx';
 import { NotificationsProvider } from './modules/NotificationsContext';
+import { ReleaseChangelogOnLaunch } from './ReleaseChangelog';
+import { player } from './modules/player';
 import Updating from './Updating.tsx';
 import Failure from './Fail.tsx';
 import '@wokki20/jspt/dist/jspt.css';
 import { useIsMobile } from './modules/useIsMobile';
+// @devonly.start
+import DeveloperContext from './modules/DeveloperContext';
+// @devonly.end
+import './styles/index.css';
+import PinPopup from './modules/PinPopup.tsx';
 
 export { useIsMobile } from './modules/useIsMobile';
+declare global {
+    interface Window {
+        __omniplayrRoot?: ReturnType<typeof createRoot>;
+    }
+}
 
 const savedTheme = localStorage.getItem('theme') ?? 'dark';
 const preferSystemTheme = localStorage.getItem('prefer_system_theme') === 'true' ? true : false;
@@ -76,27 +97,90 @@ async function loadAccount() {
     return await api("get_account", undefined, { account_id: "me" }) as any;
 }
 
+type BackendFatalState = {
+    active?: boolean;
+    code?: string;
+    message?: string;
+    stage?: string | null;
+    details?: string;
+    created_at?: string;
+};
+
+const FAILURE_STATE_STORAGE_KEY = 'omniplayr_backend_failure_state';
+
+async function readBackendFatalState(): Promise<BackendFatalState | null> {
+    try {
+        const res = await fetch(`/omniplayr-fatal-state.json?ts=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return null;
+        return await res.json() as BackendFatalState;
+    } catch {
+        return null;
+    }
+}
+
+function buildFailureUrl(state: BackendFatalState): string {
+    const params = new URLSearchParams();
+    if (state.code) params.set('code', state.code);
+    if (state.message) params.set('message', state.message);
+    return `/failure${params.toString() ? `?${params.toString()}` : ''}`;
+}
+
 async function loadPlugins(): Promise<void> {
     const installedModules = import.meta.glob('./plugins/*/index.{ts,tsx}');
-    const localModules = import.meta.env.DEV
+
+    const discoveredLocalModules = import.meta.env.DEV
         ? import.meta.glob([
             './local-plugins/*/index.{ts,tsx}',
             './local-plugins/*/frontend/index.{ts,tsx}',
             './local-plugins/frontend/index.{ts,tsx}',
             './local-plugins/index.{ts,tsx}',
-            './local-frontend-plugins/*/index.{ts,tsx}',
-            './local-frontend-plugins/*/frontend/index.{ts,tsx}',
-            './local-frontend-plugins/frontend/index.{ts,tsx}',
-            './local-frontend-plugins/index.{ts,tsx}',
         ])
         : {};
-    const modules = { ...installedModules, ...localModules };
-    const loaded = await Promise.all(Object.values(modules).map(m => (m as () => Promise<unknown>)()));
-    for (const mod of loaded) {
-        if (mod && typeof (mod as any).init === 'function') {
-            (mod as any).init();
+
+    const installedPluginIds = new Set(
+        Object.keys(installedModules)
+            .map(modulePath => modulePath.match(/^\.\/plugins\/([^/]+)\//)?.[1])
+            .filter((id): id is string => !!id)
+    );
+
+    const localModules = Object.fromEntries(
+        Object.entries(discoveredLocalModules).filter(([modulePath]) => {
+            const pluginId = modulePath.match(
+                /^\.\/local-(?:frontend-)?plugins\/([^/]+)\//
+            )?.[1];
+
+            return !pluginId || !installedPluginIds.has(pluginId);
+        })
+    );
+
+    const modules = {
+        ...installedModules,
+        ...localModules,
+    };
+
+    console.log('[plugins] installed entries', Object.keys(installedModules));
+    console.log('[plugins] local entries', Object.keys(localModules));
+
+    const loaded = await Promise.all(
+        Object.values(modules).map(moduleLoader =>
+            (moduleLoader as () => Promise<unknown>)()
+        )
+    );
+
+    const initResults = await Promise.allSettled(
+        loaded.map(async module => {
+            if (module && typeof (module as any).init === 'function') {
+                await (module as any).init();
+            }
+        })
+    );
+
+    for (const result of initResults) {
+        if (result.status === 'rejected') {
+            console.error('[plugins] initialization failed:', result.reason);
         }
     }
+
     notifyPluginsLoaded();
 }
 
@@ -107,6 +191,7 @@ function NavigateSetter() {
 }
 
 function resolveActiveTabFromPath(pathname: string): string | null {
+    if (pathname === '/') return '__home';
     if (pathname.startsWith('/settings')) return '__settings';
     if (pathname.startsWith('/notifications')) return '__mobile_notifications';
     const tab = getTabByUrl(pathname);
@@ -114,12 +199,26 @@ function resolveActiveTabFromPath(pathname: string): string | null {
     return null;
 }
 
+let pluginsLoadPromise: Promise<void> | null = null;
+
+function loadPluginsOnce(): Promise<void> {
+    if (!pluginsLoadPromise) {
+        pluginsLoadPromise = loadPlugins().catch(error => {
+            pluginsLoadPromise = null;
+            throw error;
+        });
+    }
+
+    return pluginsLoadPromise;
+}
+
 function AppShell() {
     const location = useLocation();
     const navigate = useNavigate();
     const [isAuth, setIsAuth] = useState(() => isTokenValid());
     const [accountId, setAccountId] = useState<string | null>(getAccount);
-    const showShell = isAuth && !!accountId && location.pathname !== '/login' && location.pathname !== '/shutdown' && location.pathname !== '/updating' && location.pathname !== '/failure';
+    const accountToken = getAccount();
+    const showShell = isAuth && !!accountId && !!accountToken && location.pathname !== '/login' && location.pathname !== '/shutdown' && location.pathname !== '/updating' && location.pathname !== '/failure';
     const [account, setAccount] = useState<any>(null);
     const [searchParams, setSearchParams] = useSearchParams();
     const isMobile = useIsMobile();
@@ -128,20 +227,65 @@ function AppShell() {
     const [updateAvailable, setUpdateAvailable] = useState(false);
     const [pluginsLoaded, setPluginsLoaded] = useState(false);
 
-    const pluginsInitialized = useRef(false);
+    useEffect(() => {
+        if (location.pathname === '/failure' || location.pathname === '/shutdown' || location.pathname === '/updating') return;
+
+        let stopped = false;
+        let misses = 0;
+
+        const checkBackend = async () => {
+            const baseUrl = getConfig<string>("api.apiUrl") ?? "";
+
+            try {
+                const res = await fetch(`${baseUrl}/api/info/safe-mode`, { cache: 'no-store' });
+                if (res.ok) {
+                    misses = 0;
+                    return;
+                }
+                throw new Error(`Backend health check failed: ${res.status}`);
+            } catch {
+                misses += 1;
+            }
+
+            const fatalState = await readBackendFatalState();
+            if (stopped) return;
+
+            if (fatalState?.active) {
+                sessionStorage.setItem(FAILURE_STATE_STORAGE_KEY, JSON.stringify(fatalState));
+                navigate(buildFailureUrl(fatalState), { replace: true });
+                return;
+            }
+
+            if (misses >= 3) {
+                const unreachableState: BackendFatalState = {
+                    active: true,
+                    code: 'OP-BACKEND-RUNTIME-UNREACHABLE-001',
+                    message: 'Backend is unreachable',
+                    details: 'The frontend could not reach the backend API, and no backend fatal report was available. The backend may have been stopped, killed, or disconnected before it could write a crash report.',
+                    created_at: new Date().toISOString(),
+                };
+                sessionStorage.setItem(FAILURE_STATE_STORAGE_KEY, JSON.stringify(unreachableState));
+                navigate(buildFailureUrl(unreachableState), { replace: true });
+            }
+        };
+
+        const intervalId = window.setInterval(checkBackend, 5000);
+        void checkBackend();
+
+        return () => {
+            stopped = true;
+            window.clearInterval(intervalId);
+        };
+    }, [location.pathname, navigate]);
 
     const [activeTabId, setActiveTabId] = useState<string | null>(() =>
         resolveActiveTabFromPath(location.pathname)
     );
 
-    const checkUpdates = async (force = false) => {
-        try {
-            const res = await api(`/update/check${force ? '?force=true' : ''}`) as any;
-            if (res?.update_available) setUpdateAvailable(true);
-            else setUpdateAvailable(false);
-        } catch (e) {
-            console.error("Update check failed", e);
-        }
+    const checkUpdates = async () => {
+        const result = await api('/update/check?force=true') as { error?: string; update_available?: boolean };
+        if (result.error) throw new Error(result.error);
+        setUpdateAvailable(!!result.update_available);
     };
 
     const [navHistory, setNavHistory] = useState<string[]>([location.pathname]);
@@ -149,24 +293,31 @@ function AppShell() {
 
     useEffect(() => {
         if (!isAuth || !accountId) return;
-        if (pluginsInitialized.current) return;
-        pluginsInitialized.current = true;
 
         api("check_update").then((res: any) => {
             if (res?.update_available) setUpdateAvailable(true);
         }).catch(() => {});
-        initSafeMode().then(sm => {
+
+        const initializePluginsAndPlayer = async (sm: boolean) => {
             setSafeMode(sm);
+
             if (!sm) {
-                loadPlugins().catch(console.error).finally(() => setPluginsLoaded(true));
-            } else {
-                setPluginsLoaded(true);
+                try {
+                    await loadPluginsOnce();
+                } catch (error) {
+                    console.error(error);
+                }
             }
-        }).catch(() => {
-            setSafeMode(false);
-            loadPlugins().catch(console.error).finally(() => setPluginsLoaded(true));
-        });
+
+            setPluginsLoaded(true);
+            void player.restoreCurrentTrackState();
+        };
+
+        initSafeMode()
+            .then(initializePluginsAndPlayer)
+            .catch(() => initializePluginsAndPlayer(false));
     }, [isAuth, accountId]);
+
     useEffect(() => {
         if (!showShell) return;
 
@@ -212,7 +363,8 @@ function AppShell() {
     usePlugins();
 
     const handleTabChange = (tabId: string | null) => {
-        if (tabId === null) {
+        if (!tabId) return;
+        if (tabId === '__home') {
             navigate('/');
             return;
         }
@@ -239,7 +391,7 @@ function AppShell() {
         setIsAuth(isTokenValid());
         setNavHistory(['/']);
         setHistoryIndex(0);
-        setActiveTabId(null);
+        setActiveTabId('__home');
         navigate('/dashboard');
         setSearchParams({});
     }, [searchParams]);
@@ -274,8 +426,11 @@ function AppShell() {
 
     return (
         <>
-            {showShell ? (
-                <NotificationsProvider>
+            {showShell && accountToken ? (
+                <NotificationsProvider accountToken={accountToken}>
+                    {/* @devonly.start */}
+                    <DeveloperContext />
+                    {/* @devonly.end */}
                     <div className="dashboard" data-component="Dashboard">
                         {!isMobile && (
                             <Header
@@ -289,11 +444,12 @@ function AppShell() {
                             />
                         )}
                         <div className="dashboard-hor">
+                            <ReleaseChangelogOnLaunch />
                             {isMobile && (
                                 <>
                                 <BottomNav
                                     onMenuToggle={() => setSidebarOpen(prev => !prev)}
-                                    onHome={() => handleTabChange(null)}
+                                    onHome={() => handleTabChange('__home')}
                                     onSettings={() => handleTabChange('__settings')}
                                     onNotifications={() => handleTabChange('__mobile_notifications')}
                                     activeTabId={resolvedTabId}
@@ -326,16 +482,19 @@ function AppShell() {
                                 ) : (
                                     <Routes>
                                         <Route path="/" element={<Dashboard />} />
-                                        <Route path="/settings/*" element={<Settings account={account} updateAvailable={updateAvailable} onRefreshCheck={() => checkUpdates(true)} pluginsInteractionRequired={pluginActionRequiredCount} />} />
+                                        <Route path="/settings/*" element={<Settings account={account} updateAvailable={updateAvailable} onRefreshCheck={checkUpdates} pluginsInteractionRequired={pluginActionRequiredCount} />} />
                                         <Route path='/notifications' element={<MobileNotifications />} />
                                         <Route path="/dashboard" element={<Dashboard />} />
                                         {getRoutes().map(({ path, component: Component }) => (
                                             <Route key={path} path={path} element={<Component />} />
                                         ))}
-                                        {pluginsLoaded && <Route path="*" element={<Navigate to="/" />} />}
+                                        <Route path="*" element={pluginsLoaded ? <Navigate to="/" /> : null} />
                                     </Routes>
                                 )}
                             </div>
+                            {!isMobile && (
+                                <Infobar/>
+                            )}
                         </div>
                         {!isMobile && (
                             <Player />
@@ -351,7 +510,14 @@ function AppShell() {
                     <Route path="/" element={
                         !isTokenValid()
                             ? <Navigate to="/login" />
-                            : <AccountSelect onAccountSelected={setAccountId} />
+                            : <AccountSelect onAccountSelected={(id) => {
+                                if (pluginsLoadPromise) {
+                                    // The previous account’s plugins are still loaded.
+                                    window.location.reload();
+                                } else {
+                                    setAccountId(id);
+                                }
+                            }} />
                     } />
                     <Route path="*" element={<Navigate to="/login" />} />
                 </Routes>
@@ -377,7 +543,11 @@ function App() {
     )
 }
 
-createRoot(document.getElementById('root')!).render(
+const rootElement = document.getElementById('root')!;
+const root = window.__omniplayrRoot ?? createRoot(rootElement);
+window.__omniplayrRoot = root;
+
+root.render(
     <StrictMode>
         <App />
     </StrictMode>,

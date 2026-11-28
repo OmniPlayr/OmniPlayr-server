@@ -1,3 +1,6 @@
+// Parser Action
+// @devonly.look-for-start
+
 import {
     Blocks,
     Info,
@@ -12,11 +15,12 @@ import {
     Users,
     Terminal as TerminalIcon,
     Languages,
-    KeyRound
+    KeyRound,
+    CodeXml
 } from "lucide-react";
 
 import './styles/Settings.css';
-import { useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import Theme from "./settings/Theme";
 import Fonts from "./settings/Fonts";
 import About from "./settings/About";
@@ -31,6 +35,10 @@ import OtherPeople from "./settings/OtherPeople";
 import Language from "./settings/Language";
 import BackupCodes from "./settings/BackupCodes";
 import { useTranslation } from 'react-i18next';
+import { isDev } from './modules/dev';
+// @devonly.start
+import DeveloperOptions from "./settings/DeveloperOptions";
+// @devonly.end
 
 function Settings({ account, updateAvailable, onRefreshCheck, pluginsInteractionRequired }: any) {
     const navigate = useNavigate();
@@ -79,7 +87,18 @@ function Settings({ account, updateAvailable, onRefreshCheck, pluginsInteraction
             title: t("settings.tab.about"),
             description: t("settings.tab.about.desc"),
             component: () => <About updateAvailable={updateAvailable} onRefreshCheck={onRefreshCheck} />
+        },
+        // @devonly.linebefore: char.-1
+        // @devonly.start
+        {
+            id: "devoptions",
+            icon: CodeXml,
+            title: t("settings.tab.devoptions"),
+            description: t("settings.tab.devoptions.desc"),
+            condition: () => isDev,
+            component: () => <DeveloperOptions />
         }
+        // @devonly.end
     ];
 
     const subTabs: Record<string, any[]> = {
@@ -180,6 +199,11 @@ function Settings({ account, updateAvailable, onRefreshCheck, pluginsInteraction
 
     const root = rootTabs.find(t => t.id === currentSection);
     const currentSub = currentSubTabs.find(t => t.id === stack[1]);
+    const canOpenRoot = !root || isVisible(root);
+    const canOpenSub = !currentSub || isVisible(currentSub);
+
+    if (account && !canOpenRoot) return <Navigate to="/settings" replace />;
+    if (account && !canOpenSub) return <Navigate to={`/settings/${currentSection}`} replace />;
 
     const title =
         stack.length === 0
@@ -204,7 +228,7 @@ function Settings({ account, updateAvailable, onRefreshCheck, pluginsInteraction
         navigate(`/settings/${currentSection}/${id}`);
     };
 
-    const ActiveComponent =
+    const renderActiveComponent =
         stack.length >= 2
             ? currentSub?.component
             : stack.length === 1 && !hasSubTabs(currentSection)
@@ -249,7 +273,7 @@ function Settings({ account, updateAvailable, onRefreshCheck, pluginsInteraction
                 </div>
             )}
 
-            {stack.length === 1 && hasSubTabs(currentSection) && (
+            {canOpenRoot && stack.length === 1 && hasSubTabs(currentSection) && (
                 <>
                     <button className="settings-back" onClick={goBack} data-type="secondary">
                         <ArrowLeft size={16} /> {t("common.back")}
@@ -280,13 +304,13 @@ function Settings({ account, updateAvailable, onRefreshCheck, pluginsInteraction
                 </>
             )}
 
-            {ActiveComponent && (
+            {account && renderActiveComponent && (
                 <div className="settings-content">
                     <button className="settings-back" onClick={goBack} data-type="secondary">
                         <ArrowLeft size={16} /> {t("common.back")}
                     </button>
 
-                    <ActiveComponent />
+                    {renderActiveComponent()}
                 </div>
             )}
         </div>

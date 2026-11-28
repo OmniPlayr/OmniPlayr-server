@@ -1,12 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useLocation } from 'react-router-dom';
 import './styles/Player.css';
 import {
     Shuffle, SkipBack, SkipForward, Play, Pause, Loader,
     Repeat, Repeat1, Music, Volume, Volume2, VolumeX, Volume1, ChevronDown
 } from 'lucide-react';
-import { player, type TrackMetadata, type RepeatMode } from './modules/player';
+import { player, type TrackMetadata, type RepeatMode, type SyncedPlaybackInfo } from './modules/player';
 import { usePlugins } from './modules/usePlugins';
-import { useIsMobile } from './main';
+import { useIsMobile } from './modules/useIsMobile';
+import { closeInfoBar, currentInfobar } from './modules/plugins';
+import Infobar from './Infobar';
+import { CurrentSongHeading, PlayerActions, PlayerShortcuts } from './PlayerActions';
+import i18n from './i18n';
 
 function formatTime(seconds: number): string {
     if (!isFinite(seconds) || isNaN(seconds)) return '0:00';
@@ -25,6 +31,40 @@ function VolumeIcon({ volume, onClick }: { volume: number; onClick?: () => void 
 function RepeatIcon({ mode, className, onClick }: { mode: RepeatMode; className?: string; onClick?: () => void }) {
     if (mode === 'one') return <Repeat1 className={className} onClick={onClick} />;
     return <Repeat className={className} onClick={onClick} />;
+}
+
+function SyncedPlaybackBanner({ info }: { info: SyncedPlaybackInfo | null }) {
+    if (!info) return null;
+
+    return (
+        <div className="player-sync-banner">
+            <span className="player-sync-banner-text">
+                {i18n.t('player.sync.playing_on', { device: info.deviceLabel })}
+            </span>
+            <div className="player-sync-banner-actions">
+                <button
+                    type="button"
+                    className="player-sync-banner-switch"
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        void player.playSyncedPlaybackHere(true);
+                    }}
+                >
+                    {i18n.t('player.sync.switch_to_this_device')}
+                </button>
+                <button
+                    type="button"
+                    className="player-sync-banner-separate"
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        void player.playSyncedPlaybackHere(false);
+                    }}
+                >
+                    {i18n.t('player.sync.play_separately')}
+                </button>
+            </div>
+        </div>
+    );
 }
 
 function extractAverageColor(img: HTMLImageElement): string {
@@ -220,23 +260,44 @@ function AlbumArt({
 }
 
 
+type TrackVisual = { art: string | null; color: string | null };
+const trackGradient = (color?: string | null) =>
+    color ? `linear-gradient(to bottom, ${color} 0%, var(--clr-surface-a0) 65%)` : undefined;
+
+type TrackMotion = {
+    phase: 'dragging' | 'returning' | 'leaving';
+    x: number;
+    width: number;
+    direction: -1 | 1;
+    preview?: string | null;
+    visual?: TrackVisual;
+};
+
+function positionTrackSlides(surface: HTMLElement | null, x: number, previewOffset: number) {
+    surface?.style.setProperty('--track-slide-x', `${x}px`);
+    surface?.style.setProperty('--track-preview-x', `${x + previewOffset}px`);
+}
+
 function Player() {
-    const [isPlaying, setIsPlaying] = useState(false);
-    const [isLoading, setIsLoading] = useState(false);
-    const [currentTime, setCurrentTime] = useState(0);
-    const [duration, setDuration] = useState(0);
-    const [metadata, setMetadata] = useState<TrackMetadata | null>(null);
+    const [isPlaying, setIsPlaying] = useState(() => player.isPlaying);
+    const [isLoading, setIsLoading] = useState(() => player.isLoading);
+    const [currentTime, setCurrentTime] = useState(() => player.currentTime);
+    const [duration, setDuration] = useState(() => player.duration);
+    const [metadata, setMetadata] = useState(() => player.currentMetadata);
     const [accentColor, setAccentColor] = useState<string | null>(null);
-    const [isFullscreen, setIsFullscreen] = useState(false);
-    const [shuffle, setShuffle] = useState(false);
-    const [repeat, setRepeat] = useState<RepeatMode>('off');
-    const [hasPrev, setHasPrev] = useState(false);
-    const [hasNext, setHasNext] = useState(false);
+    const [openAt, setOpenAt] = useState<string | null>(null);
+    const [shuffle, setShuffle] = useState(() => player.shuffle);
+    const [repeat, setRepeat] = useState(() => player.repeat);
+    const [hasPrev, setHasPrev] = useState(() => player.hasPrev);
+    const [hasNext, setHasNext] = useState(() => player.hasNext);
+    const [syncedPlaybackInfo, setSyncedPlaybackInfo] = useState<SyncedPlaybackInfo | null>(() => player.syncedPlaybackInfo);
     const isMobile = useIsMobile();
+    const { key: locationKey } = useLocation();
+    const isFullscreen = isMobile && openAt === locationKey;
     const analyserRef = useAudioAnalyser();
 
-    const [displayProgress, setDisplayProgress] = useState(0);
-    const [displayTime, setDisplayTime] = useState(0);
+    const [displayProgress, setDisplayProgress] = useState(() => player.duration > 0 ? player.currentTime / player.duration : 0);
+    const [displayTime, setDisplayTime] = useState(() => player.currentTime);
     const [displayVolume, setDisplayVolume] = useState(() => player.volumeFraction);
 
     const progressBarRef = useRef<HTMLDivElement>(null);
@@ -249,17 +310,75 @@ function Player() {
 
     const prevVolume = useRef(player.volumeFraction);
 
-    const fsRef = useRef<HTMLDivElement>(null);
-    const fsDragStart = useRef(0);
-    const fsDragY = useRef(0);
-    const fsIsDragging = useRef(false);
-    const fsIsClosing = useRef(false);
+    const closeButtonRef = useRef<HTMLButtonElement>(null);
+    const playerSheet = useRef<HTMLDivElement>(null);
+    const swipeStart = useRef<{
+        id: number; x: number; y: number; width: number; reducedMotion: boolean;
+        scrollArea: HTMLElement | null; atTop: boolean; axis?: 'x' | 'y';
+        direction?: -1 | 1; preview?: string | null;
+    } | null>(null);
+    const finishTrackMotion = useRef<(() => void) | null>(null);
+    const [trackMotion, setTrackMotion] = useState<TrackMotion | null>(null);
+    const [neighborArt, setNeighborArt] = useState({ next: '', previous: '' });
+    const [artColors, setArtColors] = useState<Map<string, string>>(() => new Map());
+    const [badArtwork, setBadArtwork] = useState<string | null>(null);
+
+    useLayoutEffect(() => {
+        // Touch moves already position the slides directly while dragging.
+        if (trackMotion?.phase === 'dragging') return;
+        positionTrackSlides(playerSheet.current, trackMotion?.x ?? 0, trackMotion ? -trackMotion.direction * trackMotion.width : 0);
+    }, [trackMotion]);
 
     usePlugins();
 
+    const openFullscreen = useCallback(() => {
+        const surface = playerSheet.current;
+        if (!surface?.classList.contains('player-fullscreen--open')) {
+            surface?.style.removeProperty('--player-drag-y');
+        }
+        setOpenAt(locationKey);
+    }, [locationKey]);
+    const closeFullscreen = useCallback(() => {
+        playerSheet.current?.removeAttribute('data-player-dragging');
+        setOpenAt(null);
+        closeInfoBar();
+    }, []);
+
     useEffect(() => {
-        if (!isMobile && isFullscreen) setIsFullscreen(false);
-    }, [isMobile, isFullscreen]);
+        if (!isFullscreen) return;
+        function refreshNeighbors() {
+            const next = player.getAdjacentTrack('next')?.metadata?.album_art ?? '';
+            const previous = player.getAdjacentTrack('previous')?.metadata?.album_art ?? '';
+            setNeighborArt(current => current.next === next && current.previous === previous ? current : { next, previous });
+        }
+        refreshNeighbors();
+        return player.subscribe(refreshNeighbors);
+    }, [isFullscreen]);
+
+    useEffect(() => {
+        if (openAt !== null && openAt !== locationKey) closeFullscreen();
+    }, [closeFullscreen, locationKey, openAt]);
+
+    useEffect(() => {
+        if (!isFullscreen) {
+            setTrackMotion(null);
+            return;
+        }
+
+        closeButtonRef.current?.focus();
+        function handleEscape(event: KeyboardEvent) {
+            if (event.key !== 'Escape' || document.querySelector('.op-popup-container, .player-actions-sheet[open]')) return;
+            if (currentInfobar()) closeInfoBar();
+            else closeFullscreen();
+        }
+        window.addEventListener('keydown', handleEscape);
+        return () => {
+            window.removeEventListener('keydown', handleEscape);
+            swipeStart.current = null;
+            finishTrackMotion.current?.();
+            finishTrackMotion.current = null;
+        };
+    }, [closeFullscreen, isFullscreen]);
 
     useEffect(() => {
         return player.subscribe(() => {
@@ -272,6 +391,7 @@ function Player() {
             setRepeat(player.repeat);
             setHasPrev(player.hasPrev);
             setHasNext(player.hasNext);
+            setSyncedPlaybackInfo(player.syncedPlaybackInfo);
 
             if (!isDragging.current) {
                 const frac = player.duration > 0 ? player.currentTime / player.duration : 0;
@@ -329,53 +449,14 @@ function Player() {
 
         document.addEventListener('pointermove', onPointerMove);
         document.addEventListener('pointerup', onPointerUp);
+        document.addEventListener('pointercancel', onPointerUp);
 
         return () => {
             document.removeEventListener('pointermove', onPointerMove);
             document.removeEventListener('pointerup', onPointerUp);
+            document.removeEventListener('pointercancel', onPointerUp);
         };
     }, [duration]);
-
-    useEffect(() => {
-        if (!fsRef.current || fsIsClosing.current) return;
-        fsRef.current.style.transition = 'transform 0.35s cubic-bezier(0.4, 0, 0.2, 1)';
-        fsRef.current.style.transform = isFullscreen ? 'translateY(0)' : 'translateY(100%)';
-    }, [isFullscreen]);
-
-    const handleFsPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-        const target = e.target as HTMLElement;
-        if (target.closest('.fs-progress-bar') || target.closest('.player-fullscreen-controls') || target.closest('.player-fullscreen-close') || target.closest('.fs-play-btn')) return;
-        fsIsDragging.current = true;
-        fsDragStart.current = e.clientY;
-        fsDragY.current = 0;
-        if (fsRef.current) fsRef.current.style.transition = 'none';
-        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    };
-
-    const handleFsPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-        if (!fsIsDragging.current || !fsRef.current) return;
-        const dy = Math.max(0, e.clientY - fsDragStart.current);
-        fsDragY.current = dy;
-        fsRef.current.style.transform = `translateY(${dy}px)`;
-    };
-
-    const handleFsPointerUp = () => {
-        if (!fsIsDragging.current || !fsRef.current) return;
-        fsIsDragging.current = false;
-        const dy = fsDragY.current;
-        if (dy > window.innerHeight * 0.28) {
-            fsIsClosing.current = true;
-            fsRef.current.style.transition = 'transform 0.38s cubic-bezier(0.4, 0, 0.2, 1)';
-            fsRef.current.style.transform = 'translateY(100%)';
-            setTimeout(() => {
-                fsIsClosing.current = false;
-                setIsFullscreen(false);
-            }, 380);
-        } else {
-            fsRef.current.style.transition = 'transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1)';
-            fsRef.current.style.transform = 'translateY(0)';
-        }
-    };
 
     const handleProgressPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
         if (!progressBarRef.current) return;
@@ -426,7 +507,180 @@ function Player() {
         : undefined;
 
     if (isMobile) {
-        if (!player.hasTrack) return null;
+        const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        function changeTrack(direction: -1 | 1) {
+            if (direction < 0) player.skip();
+            else void player.prev(true);
+        }
+
+        function animateTrackChange(direction: -1 | 1, width: number) {
+            if (reducedMotion()) {
+                setTrackMotion(null);
+                changeTrack(direction);
+                return;
+            }
+
+            const previousId = player.currentSongId;
+            const previousSource = player.currentSourceType;
+            const previousArt = metadata?.album_art ?? null;
+            const previousVisual = { art: previousArt, color: (previousArt && artColors.get(previousArt)) || accentColor };
+            const preview = (direction < 0 ? neighborArt.next : neighborArt.previous) || null;
+            setTrackMotion({ phase: 'leaving', x: width * direction, width, direction, preview, visual: previousVisual });
+
+            let exitFinished = false;
+            let fallbackTimer = 0;
+            const settleTrack = () => {
+                window.clearTimeout(exitTimer);
+                window.clearTimeout(fallbackTimer);
+                unsubscribe();
+                finishTrackMotion.current = null;
+                setTrackMotion(null);
+            };
+            const checkTrack = () => {
+                const changed = player.currentSongId !== previousId || player.currentSourceType !== previousSource;
+                if (exitFinished && changed && (player.currentMetadata || !player.isLoading)) settleTrack();
+            };
+            const unsubscribe = player.subscribe(checkTrack);
+            const exitTimer = window.setTimeout(() => {
+                exitFinished = true;
+                checkTrack();
+            }, 150);
+            fallbackTimer = window.setTimeout(settleTrack, 360);
+            finishTrackMotion.current = () => {
+                window.clearTimeout(exitTimer);
+                window.clearTimeout(fallbackTimer);
+                unsubscribe();
+            };
+            changeTrack(direction);
+        }
+
+        function startSwipe(event: React.TouchEvent) {
+            if (event.touches.length !== 1) {
+                cancelSwipe();
+                return;
+            }
+            swipeStart.current = null;
+            if (finishTrackMotion.current || !(event.target instanceof Element)) return;
+            if (!event.target.closest('.player-fullscreen-close') && event.target.closest('button, a, input, select, textarea, [role="button"], dialog, .fs-progress-bar, .player-fullscreen-controls, .ib-song-more-info, .info-bar-mobile-overlay, .artist-name, .album-name')) return;
+
+            const touch = event.touches[0];
+            const scrollArea = event.target.closest<HTMLElement>('.info-bar');
+            swipeStart.current = {
+                id: touch.identifier, x: touch.clientX, y: touch.clientY,
+                width: event.currentTarget.clientWidth, reducedMotion: reducedMotion(),
+                scrollArea, atTop: !scrollArea || scrollArea.scrollTop <= 0,
+            };
+        }
+
+        function moveSwipe(event: React.TouchEvent) {
+            const start = swipeStart.current;
+            if (!start || event.touches.length !== 1) return;
+            const touch = event.touches[0];
+            if (touch.identifier !== start.id) return;
+            const x = touch.clientX - start.x;
+            const y = touch.clientY - start.y;
+            if (!start.axis && Math.max(Math.abs(x), Math.abs(y)) > 8) start.axis = Math.abs(x) > Math.abs(y) * 1.2 ? 'x' : 'y';
+            if (start.axis === 'y' && start.atTop && (!start.scrollArea || start.scrollArea.scrollTop <= 0)) {
+                playerSheet.current?.setAttribute('data-player-dragging', '');
+                playerSheet.current?.style.setProperty('--player-drag-y', `${Math.max(0, y)}px`);
+            }
+            if (start.axis !== 'x' || !player.hasTrack || start.reducedMotion) return;
+            const available = x < 0 ? hasNext || repeat !== 'off' : hasPrev;
+            const direction = x < 0 ? -1 : 1;
+            const preview = available ? (direction < 0 ? neighborArt.next : neighborArt.previous) || null : undefined;
+            positionTrackSlides(playerSheet.current, available ? x : x * 0.25, -direction * start.width);
+            if (start.direction !== direction || start.preview !== preview) {
+                start.direction = direction;
+                start.preview = preview;
+                setTrackMotion({ phase: 'dragging', x: 0, width: start.width, direction, preview });
+            }
+        }
+
+        function cancelSwipe() {
+            swipeStart.current = null;
+            playerSheet.current?.removeAttribute('data-player-dragging');
+            playerSheet.current?.style.removeProperty('--player-drag-y');
+            if (!finishTrackMotion.current) {
+                setTrackMotion(current => current?.phase === 'dragging' ? { ...current, phase: 'returning', x: 0 } : current);
+            }
+        }
+
+        function finishSwipe(event: React.TouchEvent) {
+            const start = swipeStart.current;
+            swipeStart.current = null;
+            if (!start) return;
+
+            const touch = Array.from(event.changedTouches).find(item => item.identifier === start.id);
+            if (!touch) {
+                cancelSwipe();
+                return;
+            }
+            const x = touch.clientX - start.x;
+            const y = touch.clientY - start.y;
+            if (start.axis !== 'x' && y > 64 && y > Math.abs(x) * 1.3 && start.atTop && (!start.scrollArea || start.scrollArea.scrollTop <= 0)) {
+                closeFullscreen();
+            } else if (start.axis !== 'y' && player.hasTrack && Math.abs(x) > 64 && Math.abs(x) > Math.abs(y) * 1.3) {
+                if (x < 0 && (hasNext || repeat !== 'off')) animateTrackChange(-1, start.width);
+                else if (x > 0 && hasPrev) animateTrackChange(1, start.width);
+                else cancelSwipe();
+            } else {
+                cancelSwipe();
+            }
+        }
+
+        const playbackControls = player.hasTrack ? (
+            <div className="player-fullscreen-bottom">
+                <SyncedPlaybackBanner info={syncedPlaybackInfo} />
+                <div className="player-fullscreen-controls">
+                    <Shuffle
+                        className={`fs-control-icon${shuffle ? ' fs-control-icon--active' : ''}`}
+                        onClick={() => player.toggleShuffle()}
+                    />
+                    <SkipBack
+                        className={`fs-control-icon${!hasPrev ? ' fs-control-icon--disabled' : ''}`}
+                        onClick={() => player.prev()}
+                    />
+                    <div
+                        className="fs-play-btn"
+                        onClick={() => player.togglePlay()}
+                    >
+                        {isLoading
+                            ? <Loader className="fs-play-icon fs-play-icon--spin" />
+                            : isPlaying
+                            ? <Pause className="fs-play-icon" />
+                            : <Play className="fs-play-icon" />
+                        }
+                    </div>
+                    <SkipForward
+                        className={`fs-control-icon${!hasNext && repeat === 'off' ? ' fs-control-icon--disabled' : ''}`}
+                        onClick={() => player.skip()}
+                    />
+                    <RepeatIcon
+                        mode={repeat}
+                        className={`fs-control-icon${repeat !== 'off' ? ' fs-control-icon--active' : ''}`}
+                        onClick={() => player.cycleRepeat()}
+                    />
+                </div>
+
+                <div className="player-fullscreen-progress">
+                    <div
+                        className="fs-progress-bar"
+                        ref={progressBarRef}
+                        onPointerDown={handleProgressPointerDown}
+                    >
+                        <div
+                            className="fs-progress-fill"
+                            style={{ width: `${displayProgress * 100}%` }}
+                        />
+                    </div>
+                    <div className="fs-progress-times">
+                        <span>{formatTime(displayTime)}</span>
+                        <span>{formatTime(duration || currentTime)}</span>
+                    </div>
+                </div>
+            </div>
+        ) : null;
 
         const miniAccent = accentColor
             ? accentColor.replace('rgb(', 'rgba(').replace(')', ', 0.45)')
@@ -436,32 +690,54 @@ function Player() {
             ? { background: `linear-gradient(to right, ${miniAccent} 0px, var(--clr-popup-a0) 220px)` }
             : undefined;
 
-        const fullscreenBg = accentColor
-            ? `linear-gradient(to bottom, ${accentColor} 0%, var(--clr-surface-a0) 65%)`
-            : 'var(--clr-surface-a0)';
+        const art = metadata?.album_art ?? null;
+        const visual = trackMotion?.visual ?? { art, color: (art && artColors.get(art)) || accentColor };
+        const fullscreenBg = trackGradient(visual.color);
+        const previewBg = trackGradient(trackMotion?.preview ? artColors.get(trackMotion.preview) : undefined);
+        const mobileArt = (
+            <div className="ib-art-wrap">
+                <div className="player-art-slide player-track-visual">
+                    {visual.art && visual.art !== badArtwork ? (
+                        <img className="ib-art" src={visual.art} alt="" draggable={false} onError={() => setBadArtwork(visual.art)} />
+                    ) : (
+                        <div className="ib-art ib-art-placeholder"><Music className="ib-art-placeholder-icon" /></div>
+                    )}
+                </div>
+                {trackMotion?.preview !== undefined && (
+                    <div className="player-art-slide player-track-visual player-track-preview" aria-hidden="true">
+                        {trackMotion.preview && trackMotion.preview !== badArtwork ? (
+                            <img className="ib-art" src={trackMotion.preview} alt="" draggable={false} onError={() => setBadArtwork(trackMotion.preview ?? null)} />
+                        ) : (
+                            <div className="ib-art ib-art-placeholder"><Music className="ib-art-placeholder-icon" /></div>
+                        )}
+                    </div>
+                )}
+            </div>
+        );
 
         return (
             <>
+                {!isFullscreen && <SyncedPlaybackBanner info={syncedPlaybackInfo} />}
                 <div
                     className="player-mini"
                     style={miniStyle}
-                    onClick={() => setIsFullscreen(true)}
+                    onClick={openFullscreen}
                     data-component="Player"
                     data-playing-id={player.currentSongId}
                     data-source-type={player.currentSourceType}
                 >
-                    <AlbumArt metadata={metadata} onColorChange={setAccentColor} analyserRef={analyserRef} />
+                    <AlbumArt metadata={metadata} onColorChange={setAccentColor} analyserRef={player.hasTrack ? analyserRef : undefined} />
                     <div className="player-mini-info">
                         {metadata?.title ? (
                             <span className="player-mini-title">{metadata.title}</span>
                         ) : (
-                            <span className="player-mini-title">{metadata?.filename}</span>
+                            <span className="player-mini-title">{metadata?.filename || i18n.t('info-bar.nothing-playing')}</span>
                         )}
                         <span className="player-mini-artist">
                             {[metadata?.artist, metadata?.album].filter(Boolean).join(' · ')}
                         </span>
                     </div>
-                    <div
+                    {player.hasTrack && <div
                         className="player-mini-play"
                         onClick={(e) => { e.stopPropagation(); player.togglePlay(); }}
                     >
@@ -471,93 +747,57 @@ function Player() {
                             ? <Pause className="mini-play-icon" />
                             : <Play className="mini-play-icon" />
                         }
-                    </div>
+                    </div>}
                 </div>
-                <div
-                    className="player-fullscreen"
-                    ref={fsRef}
-                    style={{ background: fullscreenBg }}
+                {createPortal(<div
+                    ref={playerSheet}
+                    className={`player-fullscreen${isFullscreen ? ' player-fullscreen--open' : ''}${trackMotion ? ` player-fullscreen--track-${trackMotion.phase}` : ''}`}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={i18n.t('info-bar.now-playing')}
+                    inert={!isFullscreen}
                     data-component="Player-Fullscreen"
                     data-playing-id={player.currentSongId}
                     data-source-type={player.currentSourceType}
-                    onPointerDown={handleFsPointerDown}
-                    onPointerMove={handleFsPointerMove}
-                    onPointerUp={handleFsPointerUp}
+                    onTouchStart={startSwipe}
+                    onTouchMove={moveSwipe}
+                    onTouchEnd={finishSwipe}
+                    onTouchCancel={cancelSwipe}
                 >
-                    <div
-                        className="player-fullscreen-close"
-                        onClick={() => setIsFullscreen(false)}
-                    >
-                        <ChevronDown size={30} />
-                    </div>
-
-                    <div className="player-fullscreen-art-area">
-                        <AlbumArt metadata={metadata} onColorChange={setAccentColor} analyserRef={analyserRef} />
-                    </div>
-
-                    <div className="player-fullscreen-bottom">
-                        <div className="player-fullscreen-info">
-                            {metadata?.title && (
-                                <span className="player-fullscreen-title">{metadata.title}</span>
-                            ) || (
-                                <span className="player-fullscreen-title">{metadata?.filename}</span>
-                            )}
-                            <span className="player-fullscreen-artist">
-                                {[metadata?.artist, metadata?.album].filter(Boolean).join(' · ')}
-                            </span>
+                    <div className="player-fullscreen-art-backdrop player-track-visual" style={{ background: fullscreenBg }} aria-hidden="true" />
+                    {trackMotion?.preview && (
+                        <div className="player-fullscreen-art-backdrop player-track-visual player-track-preview" style={{ background: previewBg }} aria-hidden="true">
+                            {!previewBg && <img className="player-track-preview-image" src={trackMotion.preview} alt="" />}
                         </div>
-
-                        <div className="player-fullscreen-empty-slot" />
-
-                        <div className="player-fullscreen-controls">
-                            <Shuffle
-                                className={`fs-control-icon${shuffle ? ' fs-control-icon--active' : ''}`}
-                                onClick={() => player.toggleShuffle()}
-                            />
-                            <SkipBack
-                                className={`fs-control-icon${!hasPrev ? ' fs-control-icon--disabled' : ''}`}
-                                onClick={() => player.prev()}
-                            />
-                            <div
-                                className="fs-play-btn"
-                                onClick={() => player.togglePlay()}
-                            >
-                                {isLoading
-                                    ? <Loader className="fs-play-icon fs-play-icon--spin" />
-                                    : isPlaying
-                                    ? <Pause className="fs-play-icon" />
-                                    : <Play className="fs-play-icon" />
-                                }
-                            </div>
-                            <SkipForward
-                                className={`fs-control-icon${!hasNext && repeat === 'off' ? ' fs-control-icon--disabled' : ''}`}
-                                onClick={() => player.skip()}
-                            />
-                            <RepeatIcon
-                                mode={repeat}
-                                className={`fs-control-icon${repeat !== 'off' ? ' fs-control-icon--active' : ''}`}
-                                onClick={() => player.cycleRepeat()}
-                            />
-                        </div>
-
-                        <div className="player-fullscreen-progress">
-                            <div
-                                className="fs-progress-bar"
-                                ref={progressBarRef}
-                                onPointerDown={handleProgressPointerDown}
-                            >
-                                <div
-                                    className="fs-progress-fill"
-                                    style={{ width: `${displayProgress * 100}%` }}
-                                />
-                            </div>
-                            <div className="fs-progress-times">
-                                <span>{formatTime(displayTime)}</span>
-                                <span>{formatTime(duration || currentTime)}</span>
-                            </div>
-                        </div>
+                    )}
+                    {[...new Set([neighborArt.next, neighborArt.previous])].filter(Boolean).map(src => (
+                        <img key={src} src={src} alt="" crossOrigin="anonymous" hidden onLoad={event => {
+                            const color = extractAverageColor(event.currentTarget);
+                            if (color === 'transparent') return;
+                            setArtColors(current => {
+                                if (current.get(src) === color) return current;
+                                const colors = new Map(current);
+                                colors.set(src, color);
+                                if (colors.size > 8) colors.delete(colors.keys().next().value!);
+                                return colors;
+                            });
+                        }} />
+                    ))}
+                    <div className="player-fullscreen-toolbar">
+                        <button
+                            className="player-fullscreen-close"
+                            type="button"
+                            aria-label={i18n.t('common.close')}
+                            ref={closeButtonRef}
+                            onClick={closeFullscreen}
+                        >
+                            <ChevronDown size={30} />
+                        </button>
+                        <CurrentSongHeading />
+                        <PlayerActions mobile enabled={isFullscreen} />
                     </div>
-                </div>
+                    <Infobar mobile onOpen={openFullscreen} mobileArt={mobileArt} playbackControls={playbackControls} />
+                </div>, document.body)}
             </>
         );
     }
@@ -570,6 +810,7 @@ function Player() {
             data-source-type={player.currentSourceType}
             style={artGradient ? { backgroundImage: artGradient } : undefined}
         >
+            <SyncedPlaybackBanner info={syncedPlaybackInfo} />
             <div className='player-song-gradient' style={artGradient ? { ...artGradient2 } : undefined}></div>
             <div className="player-song-info">
                 <AlbumArt metadata={metadata} onColorChange={setAccentColor} />
@@ -633,6 +874,8 @@ function Player() {
             </div>
 
             <div className="player-options">
+                <div className='plugin-target-before-volume-option'></div>
+                <PlayerShortcuts />
                 <div className="player-option">
                     <VolumeIcon volume={displayVolume} onClick={handleVolumeIconClick} />
                     <div
