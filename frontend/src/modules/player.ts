@@ -357,6 +357,7 @@ class AudioPlayer {
 
     private analyserNode: AnalyserNode | null = null;
     private analyserData: Uint8Array<ArrayBuffer> | null = null;
+    private visualizerFrequencyData: Uint8Array<ArrayBuffer> | null = null;
 
     isLoading = false;
     currentSongId: string | null = null;
@@ -2856,6 +2857,15 @@ class AudioPlayer {
         return this.priorityQueue.length > 0
             || this.nextQueueItems.length > 0
             || (this.repeat === 'all' && this.nextQueueOriginal.length > 0);
+    }
+
+    getVisualizerFrequencyData() {
+        const analyser = this.analyserNode;
+        if (!analyser || this.ctx?.state !== 'running' || this.audio.paused) return null;
+
+        this.visualizerFrequencyData ??= new Uint8Array(analyser.frequencyBinCount);
+        analyser.getByteFrequencyData(this.visualizerFrequencyData);
+        return this.visualizerFrequencyData;
     }
 
     get currentOutputVolume() {
