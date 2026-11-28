@@ -55,5 +55,9 @@ jobs:
           else
             git add docker-compose.yml
             git commit -m "chore: update root docker-compose.yml from ${{ github.ref_name }} composer"
-            git push
+            for attempt in 1 2 3; do
+              git pull --rebase origin "$GITHUB_REF_NAME"
+              if git push; then exit 0; fi
+            done
+            exit 1
           fi

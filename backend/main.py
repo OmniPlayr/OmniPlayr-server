@@ -19,6 +19,7 @@ from api.helpers.diagnostics import start_diagnostics
 from api.helpers.health import router as health_router
 from api.helpers.https_proxy import start_https_proxy
 from api.helpers.updater import verify_startup_signature
+from api.helpers.discovery import discovery_loop
 
 import asyncio
 
@@ -152,7 +153,16 @@ async def lifespan(app: FastAPI):
             record_startup_exception("unknown", exc)
             log_exception(exc, "Fatal backend startup error", "main")
         raise
-    yield
+    discovery_task = asyncio.create_task(discovery_loop())
+
+    try:
+        yield
+    finally:
+        discovery_task.cancel()
+        await asyncio.gather(
+            discovery_task,
+            return_exceptions=True
+        )
 
 
 async def _delayed_startup_notifications():

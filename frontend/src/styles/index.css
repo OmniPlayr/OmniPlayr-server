@@ -45,7 +45,7 @@ input[type="password"] {
     border: 1px solid var(--clr-surface-a50);
     border-radius: 9px;
     padding: 10px;
-    translate: border-color 0.2s ease-in-out;
+    transition: border-color 0.2s ease-in-out;
 }
 input[type="text"]:focus,
 input[type="password"]:focus {

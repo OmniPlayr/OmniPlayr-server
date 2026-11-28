@@ -587,3 +587,35 @@ body {
     margin: 0px;
     font-size: 16px;
 }
+
+.server-name-wrap {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
+.server-name-input {
+    width: 100%;
+    box-sizing: border-box;
+    font-family: inherit;
+    font-size: 16px;
+    color: inherit;
+    padding: 12px;
+    background-color: rgba(128, 128, 128, 0.08);
+    border: 1px solid rgba(128, 128, 128, 0.3);
+    border-radius: 9px;
+    transition: border-color 0.2s ease;
+}
+
+.server-name-input:focus {
+    outline: none;
+    border-color: #6a4bc1;
+}
+
+.server-name-description {
+    font-size: 13px;
+    opacity: 0.6;
+    line-height: 1.5;
+}

@@ -8,15 +8,15 @@ on:
     paths:
       - 'backend/**'
       - '!backend/config.json'
+      - 'discovery/**'
       - '.github/scripts/update-backend-version.js'
       - '.github/workflows/update-backend-version.yml'
 
-concurrency:
-  group: version-update-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   update-version:
+    concurrency:
+      group: backend-version-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -62,6 +62,9 @@ jobs:
           else
             git add backend/config.json
             git commit -m "chore: update backend version"
-            git pull --rebase origin ${{ github.ref_name }}
-            git push
+            for attempt in 1 2 3; do
+              git pull --rebase origin "$GITHUB_REF_NAME"
+              if git push; then exit 0; fi
+            done
+            exit 1
           fi

@@ -16,6 +16,7 @@ const directories = [
   { group: 'frontend', path: 'frontend/scripts' },
   { group: 'frontend-src', path: 'frontend/src' },
   { group: 'root', path: 'composers' },
+  { group: 'root', path: 'discovery' },
   { group: 'root', path: 'setup' },
 ];
 
@@ -25,6 +26,7 @@ const files = [
   { group: 'backend', path: 'backend/main.py' },
   { group: 'backend', path: 'backend/requirements.txt' },
   { group: 'frontend', path: 'frontend/.gitignore' },
+  { group: 'frontend', path: 'frontend/.dockerignore' },
   { group: 'frontend', path: 'frontend/Dockerfile' },
   { group: 'frontend', path: 'frontend/Dockerfile.dev' },
   { group: 'frontend', path: 'frontend/eslint.config.js' },
@@ -173,6 +175,16 @@ function main() {
 
   const backendSafeVersion = String(backendVersion.safeVersion || backendVersion.version || '0.0.0');
   const frontendSafeVersion = String(frontendVersion.safeVersion || '0.0.0');
+  if (branch === 'main' && (
+    backendVersion.branch !== 'main' || frontendVersion.branch !== 'main' ||
+    !backendSafeVersion.endsWith('-release') || !frontendSafeVersion.endsWith('-release')
+  )) {
+    throw new Error('Main release needs both main version files before publishing');
+  }
+  if (branch === 'main' && !fs.readFileSync(path.join(repoRoot, 'docker-compose.yml'))
+    .equals(fs.readFileSync(path.join(repoRoot, 'composers/main/docker-compose.yml')))) {
+    throw new Error('Main release needs the production Compose file before publishing');
+  }
   const tagBranch = branch.replace(/[^A-Za-z0-9._-]+/g, '-');
   const tagName = `${tagBranch}-backend-${backendSafeVersion}_frontend-${frontendSafeVersion}`;
 

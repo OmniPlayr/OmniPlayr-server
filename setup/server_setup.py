@@ -244,6 +244,30 @@ async def run_install(force_rebuild: bool = False):
         await redirect_to_failure("OP-SETUP-FRONTEND-001")
         return
 
+    await set_progress(95)
+    await log("Starting server discovery...", "info")
+
+    ok = await run_cmd([
+        "docker",
+        "compose",
+        "up",
+        "-d",
+        "--build",
+        "--no-deps",
+        "discovery"
+    ])
+
+    if not ok:
+        await log(
+            "Server discovery could not be started.",
+            "warn"
+        )
+    else:
+        await log(
+            "Server discovery started.",
+            "success"
+        )
+
     await set_progress(100)
     await set_stage("done", "Setup complete")
     await log("All services are up. OmniPlayr is ready!", "success")

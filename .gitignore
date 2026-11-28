@@ -52,6 +52,7 @@ db/
 
 # Docker
 .dockerignore
+!frontend/.dockerignore
 
 # Environment & secrets
 .env
@@ -113,3 +114,6 @@ backend/certs/
 
 # user storage
 user_storage/
+
+# Discovery Data
+discovery_data/
