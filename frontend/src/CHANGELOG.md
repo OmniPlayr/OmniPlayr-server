@@ -1,8 +1,8 @@
-# Frontend plugin and mobile fixes
+# Frontend plugins and playback fixes
 
-Frontend plugins now rebuild correctly on main, and frontend-only plugins show their icons in Settings. This update also fixes several mobile layout issues.
+Frontend plugins now rebuild correctly on main, frontend-only plugins show their icons in Settings, and the desktop playback handoff banner is visible again. Mobile navigation and release notes also get a few layout fixes.
 
-![](assets/images/releases/player.svg)
+![](assets/images/releases/plugin-fixes.svg)
 
 ## Frontend plugins on main
 
@@ -20,10 +20,15 @@ Frontend plugins now rebuild correctly on main, and frontend-only plugins show t
 - There’s more space above the version number at the top of the notes.
 - GitHub release notes show smaller illustrations and the in-app notes keep their existing layout.
 
-## Playback and navigation
+## Playback handoff on desktop
 
 ![](assets/images/releases/devices.svg)
 
-- When another device is playing, the handoff banner appears above the dashboard so you can switch devices or play separately.
+- When another device is playing, the desktop handoff banner sits above the dashboard so you can switch devices or play separately.
+
+## Mobile navigation and mini-player
+
+![](assets/images/releases/track-actions.svg)
+
 - The Home icon turns purple whenever you’re on the Home page.
 - Mobile pages have more space at the bottom so the mini-player leaves the last item or control reachable.

@@ -98,7 +98,7 @@ function About({ updateAvailable, onRefreshCheck }: {
 }) {
     const { t } = useTranslation();
     const navigate = useNavigate();
-    const { version: changelogVersion, open: openChangelog } = useReleaseChangelog({ allowDevPreview: true });
+    const { version: changelogVersion, open: openChangelog, cover } = useReleaseChangelog({ allowDevPreview: true });
     const [server, setServer] = useState<ServerInfo | null>(null);
     const [github, setGithub] = useState<GithubInfo | null>(null);
     const [githubStale, setGithubStale] = useState(false);
@@ -186,7 +186,7 @@ function About({ updateAvailable, onRefreshCheck }: {
                         </button>
                     )}
                 </div>
-                <img src={playerIllustration} alt="" />
+                <img src={cover ?? playerIllustration} alt="" />
             </section>
 
             <section aria-labelledby="about-version-heading">

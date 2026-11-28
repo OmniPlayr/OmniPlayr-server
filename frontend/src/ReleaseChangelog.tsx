@@ -130,7 +130,7 @@ export function useReleaseChangelog({ allowDevPreview = false } = {}) {
         });
     }, [t, version, usePublishedNotes]);
 
-    return { version, open };
+    return { version, open, cover: version ? bundledNotes?.intro.image : undefined };
 }
 
 export function ReleaseChangelogOnLaunch() {
