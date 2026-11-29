@@ -34,6 +34,14 @@ OmniPlayr Companion can find named servers on your local network. The setup wiza
 ![](assets/images/releases/track-actions.svg)
 
 - Text and password fields now animate their border color when focused.
+- On phones, the account picker puts profiles at the bottom of the screen and fades into the dashboard after sign-in. The PIN prompt also takes up less space.
+- On narrow screens, configuration sections stack above their content, with room for the mini player at the bottom. The profile preview and power controls stack vertically too.
+
+## Mini player visualizer
+
+![](assets/images/releases/visualizer.svg)
+
+- If a track has no cover art, the mini player now drives its visualizer from the same audio data the player already uses, avoiding a second audio connection.
 
 ## Running OmniPlayr in development
 
