@@ -1,16 +1,32 @@
-# Mobile layout improvements and a mini player fix
+# Passkeys and redesigned account settings
 
-![](assets/images/releases/player.svg)
+![](assets/images/releases/passkeys.svg)
 
-## Mobile sign-in and Settings
+## Sign in with passkeys
 
-![](assets/images/releases/mobile-layout.svg)
+![](assets/images/releases/passkeys.svg)
 
-- The account picker now fills the phone screen, with profiles along the bottom and a fade into the dashboard. The PIN prompt is more compact.
-- In Configuration, navigation moves above the settings and the page leaves room for the mini player. The profile preview and power controls stack vertically on narrow screens.
+- Use a passkey to sign in with your device or password manager instead of entering your PIN.
+- If you sign in with your PIN, verify with a passkey or an authenticator app if one is enabled.
+- Add and remove passkeys from your profile settings. Passkeys require a supported browser and an HTTPS hostname or localhost.
 
-## Mini player visualizer
+## Improved sign-in and verification
 
-![](assets/images/releases/visualizer.svg)
+![](assets/images/releases/account-verification.svg)
 
-- When a track has no cover art, the visualizer now reads from the player’s existing audio analyser. Playback and the animation share the same audio connection.
+- The account picker and sidebar now share the same sign-in experience, with clearer verification prompts, retry options and explanations when passkeys are unavailable.
+- Authenticator setup and verification now use the updated PIN-style dialogs.
+
+## Redesigned profile settings
+
+![](assets/images/releases/profile-settings.svg)
+
+- PIN, authenticator, passkeys and devices each have their own section in your profile settings.
+- On mobile, these sections open as separate pages, making account settings easier to navigate.
+
+## Device and session management
+
+![](assets/images/releases/session-management.svg)
+
+- Review your current device, other signed-in devices and revoked sessions in one place.
+- See device and browser details, check whether a PIN or password was used, and sign out of individual sessions.
