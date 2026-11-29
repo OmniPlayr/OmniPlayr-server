@@ -11,16 +11,26 @@ import json
 import re
 from api.helpers.notifications import notify_once_sync
 
-def list_accounts():
+def list_accounts(passkey_host: str | None = None):
     """Return all accounts with password state and masked sensitive fields."""
     log("Listing all accounts", "debug", "account")
     with get_conn() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT id, name, nickname, role, avatar_b64, created_at, about, password, pin_length, two_factor_enabled FROM accounts ORDER BY id")
+            cur.execute("""
+                SELECT id, name, nickname, role, avatar_b64, created_at, about, password,
+                       pin_length, two_factor_enabled,
+                       EXISTS (SELECT 1 FROM account_passkeys WHERE account_id = accounts.id) AS has_passkeys,
+                       EXISTS (
+                           SELECT 1 FROM account_passkeys WHERE account_id = accounts.id AND rp_id = %s
+                       ) AS has_passkeys_here
+                FROM accounts ORDER BY id
+            """, (passkey_host,))
             rows = cur.fetchall()
             for row in rows:
                 row["password_protected"] = bool(row["password"])
                 row.pop("password")
+                if passkey_host is None:
+                    row.pop("has_passkeys_here")
             log(f"Found {len(rows)} account(s)", "debug", "account")
             return rows
 
@@ -291,11 +301,18 @@ def verify_account_password(account_id: int, password: str) -> str:
 
     return "match"
 
-def create_account_token(account_id: int, password_protected: bool = False, user_agent: str | None = None, ip_address: str | None = None):
+def create_account_token(account_id: int, password_protected: bool = False, user_agent: str | None = None, ip_address: str | None = None, *, require_no_passkeys: bool = False):
     """Create a persistent account token for an account."""
     log(f"Creating account token for account id={account_id}", "debug", "account")
     with get_conn() as conn:
         with conn.cursor() as cur:
+            if require_no_passkeys:
+                cur.execute("SELECT id FROM accounts WHERE id = %s FOR NO KEY UPDATE", (account_id,))
+                if cur.fetchone() is None:
+                    return None
+                cur.execute("SELECT 1 FROM account_passkeys WHERE account_id = %s LIMIT 1", (account_id,))
+                if cur.fetchone() is not None:
+                    return None
             token = secrets.token_hex(32)
             log(f"Token hex generated for account id={account_id}, inserting into db", "debug", "account")
             cur.execute(

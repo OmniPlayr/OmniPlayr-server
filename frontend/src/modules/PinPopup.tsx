@@ -1,26 +1,29 @@
 
 import { useTranslation } from 'react-i18next';
-import { createPortal } from 'react-dom';
-import '../styles/PinPopup.css';
-import { ArrowRightToLine, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent, type ClipboardEvent } from 'react';
+import { ArrowRightToLine } from 'lucide-react';
+import PinOverlay from './PinOverlay';
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent, type ClipboardEvent, type ReactNode } from 'react';
 
 type PinPopupProps = {
     pin_length: number | null;
     title?: string;
-    description?: string;
+    description?: ReactNode;
     placeholder?: string;
     submitLabel?: string;
     submitVariant?: 'primary' | 'danger';
+    showDigits?: boolean;
+    alternateAction?: ReactNode;
+    busy?: boolean;
     onPinLengthChange?: (length: 4 | 6) => void;
     onEnter: (credential: string) => Promise<boolean | string>;
     onClose: () => void;
 };
 
-function PinPopup({ pin_length, title, description, placeholder, submitLabel, submitVariant, onPinLengthChange, onEnter, onClose }: PinPopupProps) {
+function PinPopup({ pin_length, title, description, placeholder, submitLabel, submitVariant, showDigits, alternateAction, busy, onPinLengthChange, onEnter, onClose }: PinPopupProps) {
     const { t } = useTranslation();
     const [password, setPassword] = useState('');
-    const [submittingLogin, setSubmittingLogin] = useState(false);
+    const [submitting, setSubmittingLogin] = useState(false);
+    const submittingLogin = busy || submitting;
     const [error, setError] = useState('');
     const titleId = useId();
 
@@ -47,7 +50,7 @@ function PinPopup({ pin_length, title, description, placeholder, submitLabel, su
     }
 
     async function submitCredential(credential: string) {
-        if (!credential || submittingRef.current) return;
+        if (!credential || busy || submittingRef.current) return;
 
         submittingRef.current = true;
         setSubmittingLogin(true);
@@ -84,7 +87,7 @@ function PinPopup({ pin_length, title, description, placeholder, submitLabel, su
     }
 
     function handlePinChange(e: ChangeEvent<HTMLInputElement>, index: number) {
-        if (submittingRef.current) return;
+        if (busy || submittingRef.current) return;
 
         const inputs = getPinInputs();
         const value = e.target.value.replace(/\D/g, '').slice(-1);
@@ -113,7 +116,7 @@ function PinPopup({ pin_length, title, description, placeholder, submitLabel, su
     }
 
     function handlePinPaste(e: ClipboardEvent<HTMLInputElement>, index: number) {
-        if (submittingRef.current) return;
+        if (busy || submittingRef.current) return;
 
         const inputs = getPinInputs();
         const digits = e.clipboardData.getData('text').replace(/\D/g, '');
@@ -137,8 +140,10 @@ function PinPopup({ pin_length, title, description, placeholder, submitLabel, su
         inputs[nextIndex]?.focus();
     }
 
-    return createPortal(
-        <div className="pin-popup" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    return (
+        <PinOverlay titleId={titleId} busy={submittingLogin} onClose={() => {
+            if (!submittingRef.current) onClose();
+        }}>
             <div className="pin-popup-content">
                 {pin_length === null ? (
                     <div className="pin-popup-password">
@@ -184,6 +189,8 @@ function PinPopup({ pin_length, title, description, placeholder, submitLabel, su
                             </button>
                         </form>
 
+                        {alternateAction && <div className="passkey-login-actions">{alternateAction}</div>}
+
                         {error && (
                             <div className="pin-popup-error" role="alert">
                                 {error}
@@ -224,7 +231,7 @@ function PinPopup({ pin_length, title, description, placeholder, submitLabel, su
                                     )}
 
                                     <input
-                                        type="password"
+                                        type={showDigits ? 'text' : 'password'}
                                         inputMode="numeric"
                                         pattern="[0-9]*"
                                         maxLength={1}
@@ -257,6 +264,8 @@ function PinPopup({ pin_length, title, description, placeholder, submitLabel, su
                             </button>
                         )}
 
+                        {alternateAction && <div className="passkey-login-actions">{alternateAction}</div>}
+
                         {error && (
                             <div className="pin-popup-error" role="alert">
                                 {error}
@@ -266,19 +275,7 @@ function PinPopup({ pin_length, title, description, placeholder, submitLabel, su
                 )}
             </div>
 
-            <button
-                type="button"
-                className="pin-popup-close"
-                aria-label={t('common.close')}
-                disabled={submittingLogin}
-                onClick={() => {
-                    if (!submittingRef.current) onClose();
-                }}
-            >
-                <X />
-            </button>
-        </div>,
-        document.body
+        </PinOverlay>
     );
 }
 

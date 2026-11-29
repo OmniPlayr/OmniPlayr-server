@@ -1,21 +1,17 @@
 import './styles/Sidebar.css';
 import defaultPfp from "./assets/images/default-pfp-dark.svg";
-import { Settings, House, ChevronDown, ArrowRightToLine, X, Command } from 'lucide-react';
+import { Settings, House, ChevronDown, Command } from 'lucide-react';
 import { isDev } from './modules/dev';
 import api from './modules/api';
-import { Fragment, useEffect, useRef, useState } from 'react';
-import { storeAccount, type AccountSummary } from './modules/account';
-import PinPopup from './modules/PinPopup';
+import { useEffect, useRef, useState } from 'react';
+import { requiresAccountLogin, showAccountLoginError, storeAccount, type AccountSummary } from './modules/account';
+import AccountLogin from './modules/AccountLogin';
+import { loadAccounts } from './modules/passkeys';
 import { usePlugins } from './modules/usePlugins';
 import { getTabs, onPluginsLoaded, type PluginTab } from './modules/plugins';
 import { createPopup } from './modules/PopupContext';
-import { makeToast } from '@wokki20/jspt';
 
 import { useTranslation } from 'react-i18next';
-
-async function loadAccounts() {
-    return await api("/accounts/") as AccountSummary[];
-}
 
 function openAccountSelect() {
     const accountSelect = document.querySelector(".account-select__dash") as HTMLElement;
@@ -66,14 +62,8 @@ function Sidebar({ account, activeTabId, onTabChange, isOpen, onClose, settingsB
     const [accounts_loaded, setAccountsLoaded] = useState(false);
     const [tabs, setTabs] = useState<PluginTab[]>([]);
     const [selectedAccount, setSelectedAccount] = useState<AccountSummary | null>(null);
-    const [verifiedCredential, setVerifiedCredential] = useState<string | null>(null);
-    const [openTwoFaPopup, setTwoFaPopup] = useState(false);
-    const [usingBackupCode, setUsingBackupCode] = useState(false);
     const [showShortcuts, setShowShortcuts] = useState(false);
     const loginPending = useRef(false);
-    const twoFaInputsRef = useRef<HTMLDivElement>(null);
-    const twoFaCodeRef = useRef('');
-    const backupCodeRef = useRef('');
     const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
     const modifierKey = isMac ? "Meta" : "Control";
 
@@ -131,162 +121,26 @@ function Sidebar({ account, activeTabId, onTabChange, isOpen, onClose, settingsB
         onClose?.();
     }
 
-    function showLoginError(message: string) {
-        makeToast({
-            message,
-            style: 'default-error',
-            icon_left: 'circle-x',
-            icon_left_type: 'lucide_icon',
-            duration: 5000
-        });
-    }
-
-    function closeLoginPopup() {
-        if (loginPending.current) return;
-        setSelectedAccount(null);
-        setTwoFaPopup(false);
-        setVerifiedCredential(null);
-        setUsingBackupCode(false);
-        twoFaCodeRef.current = '';
-        backupCodeRef.current = '';
-    }
-
-    function useBackupCode() {
-        setUsingBackupCode(true);
-        twoFaCodeRef.current = '';
-    }
-
-    function getTwoFaInputs() {
-        return Array.from(
-            twoFaInputsRef.current?.querySelectorAll<HTMLInputElement>('.check-2fa-code-popup-input') ?? []
-        );
-    }
-
-    function handleCodeChange(e: React.ChangeEvent<HTMLInputElement>, index: number) {
-        const inputs = getTwoFaInputs();
-        const value = e.target.value.replace(/\D/g, '').slice(-1);
-        inputs[index].value = value;
-        twoFaCodeRef.current = inputs.map(input => input.value).join('');
-
-        if (value && index < inputs.length - 1) {
-            inputs[index + 1].focus();
-        }
-    }
-
-    function handleCodeKeyDown(e: React.KeyboardEvent<HTMLInputElement>, index: number) {
-        const inputs = getTwoFaInputs();
-        if (e.key === 'Backspace' && !inputs[index].value && index > 0) {
-            inputs[index - 1].focus();
-        }
-        if (e.key === 'Enter' && index === inputs.length - 1) {
-            loginWithCode();
-        }
-    }
-
-    function handleCodePaste(e: React.ClipboardEvent<HTMLInputElement>, index: number) {
-        const inputs = getTwoFaInputs();
-        const digits = e.clipboardData.getData('text').replace(/\D/g, '');
-        if (!digits) return;
-
-        e.preventDefault();
-        const startIndex = digits.length >= inputs.length ? 0 : index;
-        digits.slice(0, inputs.length - startIndex).split('').forEach((digit, offset) => {
-            inputs[startIndex + offset].value = digit;
-        });
-        twoFaCodeRef.current = inputs.map(input => input.value).join('');
-        inputs[Math.min(startIndex + digits.length, inputs.length - 1)].focus();
-    }
-
-    function handleBackupCodeKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-        if (e.key === 'Enter') {
-            loginWithCode();
-        }
-    }
-
     function finishLogin(token: string) {
         storeAccount(token);
         // Plugins load once per page and may keep data from the previous account.
         window.location.reload();
     }
 
-    async function loginWithCredential(credential: string): Promise<boolean> {
-        if (!selectedAccount || loginPending.current) return false;
-
-        const credentials = { user_id: selectedAccount.id, password: credential };
-        loginPending.current = true;
-        try {
-            if (selectedAccount.two_factor_enabled) {
-                const response = await api('/accounts/verify_password', credentials);
-                if (response !== 'match') return false;
-
-                setVerifiedCredential(credential);
-                setTwoFaPopup(true);
-                return true;
-            }
-
-            const data = await api('/accounts/login', credentials) as { token?: string };
-            if (!data?.token) return false;
-
-            finishLogin(data.token);
-            return true;
-        } catch (err: any) {
-            const status = err?.status ?? err?.response?.status;
-            if (status !== 401 && status !== 403) {
-                showLoginError(t('login.error.failed'));
-            }
-            return false;
-        } finally {
-            loginPending.current = false;
-        }
-    }
-
-    async function loginWithCode() {
-        if (!selectedAccount || loginPending.current) return;
-
-        loginPending.current = true;
-        try {
-            const data = await api('/accounts/login', {
-                user_id: selectedAccount.id,
-                password: verifiedCredential,
-                ...(usingBackupCode
-                    ? { backup_code: backupCodeRef.current }
-                    : { twofa_code: twoFaCodeRef.current })
-            }) as { token?: string };
-            if (!data?.token) {
-                showLoginError(t('login.error.wrong-code'));
-                return;
-            }
-            finishLogin(data.token);
-        } catch {
-            showLoginError(t('login.error.wrong-code'));
-        } finally {
-            loginPending.current = false;
-        }
-    }
-
     async function loginAccount(nextAccount: AccountSummary) {
         if (selectedAccount || loginPending.current || nextAccount.id === account?.id) return;
 
-        if (nextAccount.password_protected || nextAccount.pin_length != null) {
+        if (requiresAccountLogin(nextAccount)) {
             setSelectedAccount(nextAccount);
-            return;
-        }
-        if (nextAccount.two_factor_enabled) {
-            setSelectedAccount(nextAccount);
-            setTwoFaPopup(true);
             return;
         }
 
         loginPending.current = true;
         try {
-            const data = await api('/accounts/login', { user_id: nextAccount.id }) as { token?: string };
-            if (data?.token) {
-                finishLogin(data.token);
-            } else {
-                showLoginError(t('login.error.failed'));
-            }
+            const data = await api('/accounts/login', { user_id: nextAccount.id }) as { token: string };
+            finishLogin(data.token);
         } catch {
-            showLoginError(t('login.error.failed'));
+            showAccountLoginError(t('login.error.failed'));
         } finally {
             loginPending.current = false;
         }
@@ -396,62 +250,12 @@ function Sidebar({ account, activeTabId, onTabChange, isOpen, onClose, settingsB
                     </div>
                 </div>
             </div>
-            {selectedAccount && !openTwoFaPopup && (
-                <PinPopup
-                    pin_length={selectedAccount.pin_length ?? null}
-                    onEnter={loginWithCredential}
-                    onClose={closeLoginPopup}
+            {selectedAccount && (
+                <AccountLogin
+                    account={selectedAccount}
+                    onSuccess={finishLogin}
+                    onClose={() => setSelectedAccount(null)}
                 />
-            )}
-            {openTwoFaPopup && (
-                <div className="check-2fa-overlay">
-                    <div className="check-2fa-overlay-content">
-                        <div className="check-2fa-overlay-title">{t('login.2fa.popup.title')}</div>
-                        <div className="check-2fa-overlay-text">{usingBackupCode ? t('login.2fa.popup.backup-text') : t('login.2fa.popup.text')}</div>
-                        {usingBackupCode ? (
-                            <div className="check-2fa-popup-backup-group">
-                                <input
-                                    type="text"
-                                    className="check-2fa-backup-popup-input"
-                                    placeholder={t('login.2fa.popup.backup-placeholder')}
-                                    onChange={(e) => { backupCodeRef.current = e.target.value; }}
-                                    onKeyDown={handleBackupCodeKeyDown}
-                                    autoFocus
-                                />
-                                <button className="check-2fa-popup-button" onClick={loginWithCode}>
-                                    <ArrowRightToLine className="check-2fa-popup-button-icon" />
-                                </button>
-                            </div>
-                        ) : (
-                            <>
-                                <div className="check-2fa-popup-code-group" ref={twoFaInputsRef}>
-                                    {[0, 1, 2, 3, 4, 5].map((index) => (
-                                        <Fragment key={index}>
-                                            {index === 3 && <div className="check-2fa-code-popup-spacer" />}
-                                            <input
-                                                type="text"
-                                                inputMode="numeric"
-                                                maxLength={1}
-                                                placeholder={`${index + 1}`}
-                                                className="check-2fa-code-popup-input"
-                                                onChange={(e) => handleCodeChange(e, index)}
-                                                onKeyDown={(e) => handleCodeKeyDown(e, index)}
-                                                onPaste={(e) => handleCodePaste(e, index)}
-                                                autoFocus={index === 0}
-                                            />
-                                        </Fragment>
-                                    ))}
-                                    <div className="check-2fa-code-popup-spacer" />
-                                    <button className="check-2fa-popup-button" onClick={loginWithCode}>
-                                        <ArrowRightToLine className="check-2fa-popup-button-icon" />
-                                    </button>
-                                </div>
-                                <p className="check-2fa-overlay-use-backup" onClick={useBackupCode}>{t('login.2fa.popup.use-backup')}</p>
-                            </>
-                        )}
-                    </div>
-                    <X className="check-2fa-overlay-close" onClick={closeLoginPopup} />
-                </div>
             )}
         </>
     )

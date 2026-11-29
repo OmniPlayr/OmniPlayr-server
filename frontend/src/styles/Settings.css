@@ -10,6 +10,33 @@
     height: 100%;
 }
 
+.settings-profile-heading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.settings-profile-heading button {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+}
+
+.settings-profile-heading h1 {
+    margin: 0;
+    font-size: clamp(1.35rem, 5vw, 1.75rem);
+}
+
+@media (max-width: 768px) {
+    .dashboard-main:has(.settings-page) {
+        height: calc(100% - var(--mobile-mini-player-height) - var(--mobile-mini-player-gap));
+        padding-bottom: 10px;
+    }
+}
+
 .settings-tabs {
     display: flex;
     flex-direction: column;

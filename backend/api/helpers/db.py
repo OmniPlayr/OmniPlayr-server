@@ -60,6 +60,25 @@ SCHEMA = {
         "user_agent": "VARCHAR(255)",
         "ip_address": "VARCHAR(255)"
     },
+    "account_passkeys": {
+        "id": "SERIAL PRIMARY KEY",
+        "account_id": "INT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE",
+        "rp_id": "TEXT NOT NULL",
+        "credential_id": "BYTEA NOT NULL",
+        "public_key": "BYTEA NOT NULL",
+        "sign_count": "BIGINT NOT NULL",
+        "name": "VARCHAR(80) NOT NULL",
+        "created_at": "TIMESTAMPTZ NOT NULL DEFAULT NOW()",
+    },
+    "passkey_challenges": {
+        "id": "SERIAL PRIMARY KEY",
+        "account_id": "INT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE",
+        "challenge": "BYTEA NOT NULL UNIQUE",
+        "origin": "TEXT NOT NULL",
+        "purpose": "TEXT NOT NULL",
+        "session_hash": "BYTEA NOT NULL",
+        "expires_at": "TIMESTAMPTZ NOT NULL",
+    },
     "update_cache": {
         "id": "INT PRIMARY KEY DEFAULT 1",
         "last_checked": "TIMESTAMPTZ NOT NULL DEFAULT NOW()",
@@ -372,6 +391,17 @@ def init_db():
                     END IF;
                 END
                 $$;
+            """)
+
+            cur.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS account_passkeys_credential_idx
+                ON account_passkeys (rp_id, credential_id)
+            """)
+            cur.execute("""
+                CREATE INDEX IF NOT EXISTS account_passkeys_account_idx ON account_passkeys (account_id)
+            """)
+            cur.execute("""
+                CREATE INDEX IF NOT EXISTS passkey_challenges_expiration_idx ON passkey_challenges (expires_at)
             """)
 
             log("Ensuring setup_state default row exists", "debug", "db")
