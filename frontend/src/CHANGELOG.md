@@ -34,3 +34,24 @@ OmniPlayr Companion can find named servers on your local network. The setup wiza
 ![](assets/images/releases/track-actions.svg)
 
 - Text and password fields now animate their border color when focused.
+
+## Running OmniPlayr in development
+
+![](assets/images/releases/dev-docker.svg)
+
+- The frontend uses the dev image and watches your local files, so you can see UI changes without rebuilding the container. File watching uses polling so it works with Docker-mounted files.
+- The backend runs in dev mode with your local source and config mounted. Compose keeps the frontend running unless you stop it and retries the backend up to five times after a failure.
+- Frontend and backend builds from dev carry their own version numbers and a -dev suffix.
+
+## Working on local plugins
+
+![](assets/images/releases/dev-local-plugins.svg)
+
+- Set OMNIPLAYR_LOCAL_PLUGINS to use a plugin folder outside the checkout. Compose mounts it for both the frontend and backend, and the frontend watches it for changes.
+- If you leave that setting empty, each service uses its own plugin folder. Compose also creates the frontend's local-plugins directory on startup.
+
+## Inspecting the dev database
+
+![](assets/images/releases/dev-database.svg)
+
+- The dev stack includes pgAdmin on port 5050, so you can browse the local PostgreSQL database from your browser.
