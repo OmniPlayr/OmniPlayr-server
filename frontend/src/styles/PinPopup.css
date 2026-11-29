@@ -35,6 +35,20 @@
     margin-top: 10px;
 }
 
+@media screen and (max-width: 768px) {
+    .pin-popup-content {
+        padding: 10px;
+    }
+
+    .pin-popup-pin {
+        padding: 20px 10px;
+    }
+
+    .pin-popup-overlay-title {
+        font-size: 25px;
+    }
+}
+
 .pin-popup-overlay-title,
 .pin-popup-overlay-text {
     text-align: center;

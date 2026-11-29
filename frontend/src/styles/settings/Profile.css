@@ -21,6 +21,12 @@
     position: relative;
 }
 
+@media screen and (max-width: 768px) {
+    .profile-preview {
+        flex-direction: column;
+    }
+}
+
 .profile-section-avatar {
     width: 150px;
     height: 150px;

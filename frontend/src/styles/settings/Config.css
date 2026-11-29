@@ -28,6 +28,20 @@
     overflow-y: scroll;
 }
 
+@media screen and (max-width: 768px) {
+    .config-section {
+        height: max-content;
+        padding-bottom: calc(10px + var(--mobile-mini-player-height) + var(--mobile-mini-player-gap));
+    }
+    .config-section-content {
+        flex-direction: column;
+        overflow-y: auto;
+    }
+    .config-section-sidebar {
+        width: 100%;
+    }
+}
+
 .config-sidebar-modified {
     width: 6px;
     height: 6px;
