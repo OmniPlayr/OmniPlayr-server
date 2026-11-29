@@ -28,6 +28,8 @@ import TerminalPage from "./settings/Terminal";
 import Colors from "./settings/Colors";
 import Plugins from "./settings/Plugins";
 import Profile from "./settings/Profile";
+import { getProfileSection } from "./settings/profileSections";
+import { useIsMobile } from "./modules/useIsMobile";
 import Config from "./settings/Config";
 import OtherPeople from "./settings/OtherPeople";
 import Language from "./settings/Language";
@@ -38,6 +40,7 @@ import { isDev } from './modules/dev';
 function Settings({ account, updateAvailable, onRefreshCheck, pluginsInteractionRequired }: any) {
     const navigate = useNavigate();
     const location = useLocation();
+    const isMobile = useIsMobile();
 
     const segments = location.pathname.split("/").filter(Boolean);
     const stack = segments.slice(1);
@@ -189,6 +192,9 @@ function Settings({ account, updateAvailable, onRefreshCheck, pluginsInteraction
     if (account && !canOpenRoot) return <Navigate to="/settings" replace />;
     if (account && !canOpenSub) return <Navigate to={`/settings/${currentSection}`} replace />;
 
+    const profileSection = isMobile && currentSection === "accounts" && stack[1] === "profile"
+        ? getProfileSection(stack[2])
+        : undefined;
     const title =
         stack.length === 0
             ? t("settings.title")
@@ -197,6 +203,10 @@ function Settings({ account, updateAvailable, onRefreshCheck, pluginsInteraction
                 : currentSub?.title ?? root?.title ?? t("settings.title");
 
     const goBack = () => {
+        if (!isMobile && currentSection === "accounts" && stack[1] === "profile") {
+            navigate("/settings/accounts");
+            return;
+        }
         if (stack.length === 0) {
             navigate("/settings");
             return;
@@ -221,7 +231,7 @@ function Settings({ account, updateAvailable, onRefreshCheck, pluginsInteraction
 
     return (
         <div className="settings-page">
-            <h1>{title}</h1>
+            <h1 inert={Boolean(profileSection)} aria-hidden={Boolean(profileSection)}>{title}</h1>
 
             {stack.length === 0 && (
                 <div className="settings-tabs">
@@ -290,7 +300,8 @@ function Settings({ account, updateAvailable, onRefreshCheck, pluginsInteraction
 
             {account && renderActiveComponent && (
                 <div className="settings-content">
-                    <button className="settings-back" onClick={goBack} data-type="secondary">
+                    <button className="settings-back" onClick={goBack} data-type="secondary"
+                        inert={Boolean(profileSection)} aria-hidden={Boolean(profileSection)}>
                         <ArrowLeft size={16} /> {t("common.back")}
                     </button>
 

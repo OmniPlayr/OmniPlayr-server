@@ -105,6 +105,47 @@
     height: 20px;
 }
 
+.account-verification-content {
+    width: min(100%, 540px);
+    gap: 12px;
+}
+
+.account-verification-content .pin-popup-overlay-title {
+    font-size: clamp(25px, 5vw, 34px);
+}
+
+.account-verification-methods {
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+    gap: 8px;
+    width: min(100%, 340px);
+}
+
+.account-verification-methods .pin-popup-length {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 16px;
+}
+
+.account-verification-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 10px;
+    background: transparent;
+    border: 1px solid var(--clr-popup-a30);
+    color: var(--clr-text-a20);
+    font-size: 14px;
+}
+
+.account-verification-link:enabled:hover {
+    background: var(--clr-popup-a20);
+    border-color: var(--clr-popup-a50);
+    color: var(--clr-text-a0);
+}
+
 .pin-popup-pin-code-input {
     width: clamp(38px, 12vw, 50px);
     height: clamp(48px, 14vw, 60px);

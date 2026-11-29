@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, Depends, Header, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from webauthn.helpers import base64url_to_bytes
 
 from api.helpers.server import verify_auth, match_account, get_token_user
 from api.helpers.log import log
@@ -25,6 +26,7 @@ from api.helpers.account import (
     create_backup_codes,
 )
 from api.helpers.notifications import notify_once_sync
+from api.helpers import passkeys
 
 router = APIRouter()
 
@@ -56,14 +58,89 @@ class AccountRevokeAll(BaseModel):
 class AccountRevoke(BaseModel):
     token: str
 
+class PasskeyLoginOptions(BaseModel):
+    user_id: int
+    with_pin: bool = False
+
+class PasskeyResponse(BaseModel):
+    challenge: str = Field(min_length=32, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    credential: dict
+
+    def challenge_bytes(self) -> bytes:
+        try:
+            return base64url_to_bytes(self.challenge)
+        except ValueError:
+            raise HTTPException(400, "Invalid passkey challenge") from None
+
+class PasskeyLogin(PasskeyResponse):
+    user_id: int
+    password: str | None = None
+
+class PasskeyRegistration(PasskeyResponse):
+    name: str = Field(max_length=80)
+
+
+def passkey_owner(auth=Depends(verify_auth), token: str = Header(..., alias="X-Account-Token")):
+    account_id = get_token_user(token) if auth else None
+    if account_id is None:
+        raise HTTPException(401, "Unauthorized")
+    return account_id, token
+
+
+@router.get("/me/passkeys")
+def get_passkeys(owner=Depends(passkey_owner)):
+    return passkeys.list_passkeys(owner[0])
+
+
+@router.post("/me/passkeys/options")
+def get_passkey_registration_options(request: Request, owner=Depends(passkey_owner)):
+    account_id, token = owner
+    return passkeys.registration_options(account_id, request.headers.get("origin", ""), token)
+
+
+@router.post("/me/passkeys", status_code=201)
+def create_passkey(body: PasskeyRegistration, request: Request, owner=Depends(passkey_owner)):
+    name = body.name.strip()
+    if not name or "\x00" in name:
+        raise HTTPException(422, "A passkey name is required")
+    account_id, token = owner
+    return passkeys.register_passkey(
+        account_id, request.headers.get("origin", ""), token, body.challenge_bytes(), body.credential, name,
+    )
+
+
+@router.delete("/me/passkeys/{passkey_id}", status_code=204)
+def remove_passkey(passkey_id: int, owner=Depends(passkey_owner)):
+    passkeys.delete_passkey(owner[0], passkey_id)
+
+
+@router.post("/passkey_login/options")
+def get_passkey_login_options(body: PasskeyLoginOptions, request: Request, auth=Depends(verify_auth)):
+    if not auth:
+        raise HTTPException(401, "Unauthorized")
+    return passkeys.authentication_options(body.user_id, request.headers.get("origin", ""), body.with_pin)
+
+
+@router.post("/passkey_login")
+def login_passkey(body: PasskeyLogin, request: Request, auth=Depends(verify_auth)):
+    if not auth:
+        raise HTTPException(401, "Unauthorized")
+    with_pin = body.password is not None
+    if with_pin and verify_account_password(body.user_id, body.password) != "match":
+        raise HTTPException(401, "Unauthorized")
+    passkeys.authenticate_passkey(
+        body.user_id, request.headers.get("origin", ""), with_pin, body.challenge_bytes(), body.credential,
+    )
+    return issue_login_token(body.user_id, request, password_protected=with_pin)
+
 @router.get("/", name="get_accounts")
-def get_accounts(auth=Depends(verify_auth)):
+def get_accounts(passkey_host: str | None = None, auth=Depends(verify_auth)):
     log("GET /accounts requested", "debug", "module.account")
     if not auth:
         log("GET /accounts: auth check failed", "debug", "module.account")
         raise HTTPException(status_code=401, detail="Unauthorized")
     log("GET /accounts: auth ok, fetching all accounts", "debug", "module.account")
-    result = list_accounts()
+    result = list_accounts(passkey_host)
     log(f"GET /accounts: returning {len(result)} account(s)", "debug", "module.account")
     return result
 
@@ -97,7 +174,13 @@ def login(body: AccountLogin, request: Request, auth=Depends(verify_auth)):
         raise HTTPException(status_code=401, detail="Unauthorized")
     elif result_2fa == "success":
         log(f"POST /accounts/login: 2fa ok for user_id={body.user_id}", "debug", "module.account")
-    
+
+    return issue_login_token(
+        body.user_id, request, password_protected, require_no_passkeys=result_2fa != "success",
+    )
+
+
+def issue_login_token(user_id: int, request: Request, password_protected: bool, *, require_no_passkeys: bool = False):
     useragent = ""
     ip_address = ""
     
@@ -107,21 +190,23 @@ def login(body: AccountLogin, request: Request, auth=Depends(verify_auth)):
     if get_config("user_authentication.log_user_agents"):
         useragent = request.headers.get("user-agent", "")
         
-    log(f"POST /accounts/login: auth ok, creating token for user_id={body.user_id}", "debug", "module.account")
     result = create_account_token(
-        body.user_id,
+        user_id,
         password_protected,
         useragent,
-        ip_address
+        ip_address,
+        require_no_passkeys=require_no_passkeys,
     )
+    if result is None:
+        raise HTTPException(status_code=401, detail="Passkey or authenticator required")
 
     uses_backup_codes = get_config("2fa.backup_codes", True)
     if uses_backup_codes:
-        account = get_account(body.user_id)
-        if account and account.get("two_factor_enabled") and not has_backup_codes(body.user_id):
+        account = get_account(user_id)
+        if account and account.get("two_factor_enabled") and not has_backup_codes(user_id):
             result["no_backup_codes"] = True
             notify_once_sync(
-                body.user_id,
+                user_id,
                 "backup_codes_missing",
                 "ShieldAlert",
                 "Save your backup codes",
@@ -129,8 +214,6 @@ def login(body: AccountLogin, request: Request, auth=Depends(verify_auth)):
                 "internal",
                 "/settings/accounts/backup-codes",
             )
-
-    log(f"POST /accounts/login: token created for user_id={body.user_id}", "debug", "module.account")
 
     return result
 
