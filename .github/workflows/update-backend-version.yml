@@ -7,7 +7,6 @@ on:
       - main
     paths:
       - 'backend/**'
-      - '!backend/config.json'
       - 'discovery/**'
       - '.github/scripts/update-backend-version.js'
       - '.github/workflows/update-backend-version.yml'
