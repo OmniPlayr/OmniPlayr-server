@@ -18,6 +18,12 @@
     flex-wrap: wrap;
 }
 
+@media screen and (max-width: 768px) {
+    .power-option-card {
+        flex-direction: column;
+    }
+}
+
 .power-option-info {
     display: flex;
     flex-direction: row;

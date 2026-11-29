@@ -7,6 +7,7 @@ on:
       - main
     paths:
       - 'composers/**'
+      - 'docker-compose.yml'
       - '.github/workflows/update-docker-compose.yml'
 
 jobs:

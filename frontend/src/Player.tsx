@@ -90,44 +90,7 @@ function extractAverageColor(img: HTMLImageElement): string {
     }
 }
 
-type AnalyserState = { analyser: AnalyserNode; data: Uint8Array };
-
-function useAudioAnalyser() {
-    const ref = useRef<AnalyserState | null>(null);
-
-    useEffect(() => {
-        const attempt = (): boolean => {
-            if (ref.current) return true;
-            const el =
-                (player as any).audioElement ??
-                (player as any).audio ??
-                (player as any)._audio ??
-                document.querySelector<HTMLAudioElement>('audio');
-            if (!el) return false;
-            try {
-                const actx = new AudioContext();
-                const analyser = actx.createAnalyser();
-                analyser.fftSize = 128;
-                analyser.smoothingTimeConstant = 0.82;
-                actx.createMediaElementSource(el).connect(analyser);
-                analyser.connect(actx.destination);
-                ref.current = { analyser, data: new Uint8Array(analyser.frequencyBinCount) };
-                return true;
-            } catch {
-                return false;
-            }
-        };
-
-        if (!attempt()) {
-            const id = setInterval(() => { if (attempt()) clearInterval(id); }, 800);
-            return () => clearInterval(id);
-        }
-    }, []);
-
-    return ref;
-}
-
-function VisualizerCanvas({ analyserRef }: { analyserRef: React.MutableRefObject<AnalyserState | null> }) {
+function VisualizerCanvas() {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const rafRef = useRef<number>(0);
 
@@ -154,16 +117,15 @@ function VisualizerCanvas({ analyserRef }: { analyserRef: React.MutableRefObject
             t += 0.016;
             ctx.clearRect(0, 0, S, S);
 
-            const state = analyserRef.current;
-            if (state) state.analyser.getByteFrequencyData(state.data as any);
+            const frequencies = player.getVisualizerFrequencyData();
 
             for (let i = 0; i < BAR_COUNT; i++) {
                 const angle = (i / BAR_COUNT) * Math.PI * 2 - Math.PI / 2;
 
                 let val: number;
-                if (state && state.data.length > 0) {
-                    const idx = Math.floor((i / BAR_COUNT) * state.data.length * 0.72);
-                    val = state.data[idx] / 255;
+                if (frequencies) {
+                    const idx = Math.floor((i / BAR_COUNT) * frequencies.length * 0.72);
+                    val = frequencies[idx] / 255;
                 } else {
                     val = 0.08 + 0.09 * Math.sin(t * 2.2 + i * 0.44) + 0.04 * Math.sin(t * 1.1 + i * 0.9);
                 }
@@ -184,8 +146,8 @@ function VisualizerCanvas({ analyserRef }: { analyserRef: React.MutableRefObject
             }
 
             let bassVal: number;
-            if (state && state.data.length > 1) {
-                bassVal = (state.data[0] + state.data[1] + state.data[2]) / (255 * 3);
+            if (frequencies) {
+                bassVal = (frequencies[0] + frequencies[1] + frequencies[2]) / (255 * 3);
             } else {
                 bassVal = 0.18 + 0.1 * Math.sin(t * 1.4);
             }
@@ -216,11 +178,11 @@ function VisualizerCanvas({ analyserRef }: { analyserRef: React.MutableRefObject
 function AlbumArt({
     metadata,
     onColorChange,
-    analyserRef,
+    showVisualizer = false,
 }: {
     metadata: TrackMetadata | {} | null;
     onColorChange: (color: string | null) => void;
-    analyserRef?: React.MutableRefObject<AnalyserState | null>;
+    showVisualizer?: boolean;
 }) {
     const [valid, setValid] = useState(true);
     const src = (metadata as TrackMetadata)?.album_art ?? undefined;
@@ -235,7 +197,7 @@ function AlbumArt({
                 className="player-album-art-placeholder"
                 ref={(el) => { if (el) onColorChange(null); }}
             >
-                {analyserRef ? <VisualizerCanvas analyserRef={analyserRef} /> : <Music size={22} />}
+                {showVisualizer ? <VisualizerCanvas /> : <Music size={22} />}
             </div>
         );
     }
@@ -294,7 +256,6 @@ function Player() {
     const isMobile = useIsMobile();
     const { key: locationKey } = useLocation();
     const isFullscreen = isMobile && openAt === locationKey;
-    const analyserRef = useAudioAnalyser();
 
     const [displayProgress, setDisplayProgress] = useState(() => player.duration > 0 ? player.currentTime / player.duration : 0);
     const [displayTime, setDisplayTime] = useState(() => player.currentTime);
@@ -726,7 +687,7 @@ function Player() {
                     data-playing-id={player.currentSongId}
                     data-source-type={player.currentSourceType}
                 >
-                    <AlbumArt metadata={metadata} onColorChange={setAccentColor} analyserRef={player.hasTrack ? analyserRef : undefined} />
+                    <AlbumArt metadata={metadata} onColorChange={setAccentColor} showVisualizer={player.hasTrack} />
                     <div className="player-mini-info">
                         {metadata?.title ? (
                             <span className="player-mini-title">{metadata.title}</span>

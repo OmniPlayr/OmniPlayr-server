@@ -27,12 +27,9 @@
     justify-content: center;
     align-items: center;
     overflow: hidden;
-}
-
-@media screen and (max-width: 768px) {
-    .account-select-options {
-        gap: 10px;
-    }
+    position: relative;
+    height: max-content;
+    width: 100%;
 }
 
 .account-select-options.active {
@@ -67,6 +64,67 @@
     height: clamp(100px, 20vw, 150px);
     border-radius: 20px;
     object-fit: cover;
+}
+
+@media screen and (max-width: 768px) {
+    .account-select-options {
+        gap: 10px;
+        position: absolute;
+        bottom: 0;
+    }
+    .account-select-options::before {
+        content: '';
+        width: 100%;
+        height: 100%;
+        background-color: var(--clr-surface-a10);
+        position: absolute;
+        bottom: -40px;
+        left: 0;
+        z-index: -1;
+        clip-path: ellipse(150% 100% at 50% 100%);
+    }
+    .account-select {
+        height: 100%;
+        top: 0;
+        left: 0;
+        transform: none;
+        position: absolute;
+        justify-content: space-between;
+        padding: 0px;
+        background: linear-gradient(
+            to bottom,
+            color-mix(in srgb, var(--clr-primary-a0) 50%, var(--clr-surface-tonal-a0)) 0%,
+            var(--clr-surface-tonal-a0) 40%,
+            var(--clr-surface-a0) 80%
+        );
+    }
+    .account-select {
+        opacity: 0;
+        transition: opacity 0.4s ease-in-out;
+        pointer-events: none;
+    }
+
+    .account-select.active {
+        opacity: 1;
+        pointer-events: auto;
+        transform: none;
+    }
+    .account-select h1 {
+        position: absolute;
+        top: 40%;
+        transform: translateY(-50%);
+    }
+    
+    .account-select-option:hover {
+        border: 1px solid transparent;
+        background-color: transparent;
+    }
+    .account-select-option img {
+        transition: filter 0.3s ease;
+    }
+    .account-select-option:active img {
+        filter: brightness(0.8);
+    }
 }
 
 /* Fade to next page (Zooming in did not end up working correctly and good, was a fun thing to try though) */
@@ -117,6 +175,19 @@
         width: 80%;
     }
     
+}
+
+@media screen and (max-width: 768px) {
+    .account-select.fading-out {
+        opacity: 0;
+        transform: none;
+        transition: opacity 0.5s ease;
+        pointer-events: none;
+    }
+
+    .dashboard {
+        animation: fade-in-n 0.5s ease forwards;
+    }
 }
 
 .password-overlay-title,

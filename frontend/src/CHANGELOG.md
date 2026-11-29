@@ -1,36 +1,16 @@
-# Find your OmniPlayr server on the local network
-
-OmniPlayr Companion can find named servers on your local network. The setup wizard now saves your server name alongside your accounts, and Settings gives you clearer information before you install an update.
+# Mobile layout improvements and a mini player fix
 
 ![](assets/images/releases/player.svg)
 
-## Local server discovery
+## Mobile sign-in and Settings
 
-![](assets/images/releases/devices.svg)
+![](assets/images/releases/mobile-layout.svg)
 
-- OmniPlayr announces its name, stable server ID, and published web port over mDNS. Companion can use that information to find the server on your local network.
-- Discovery detects the frontend port published by Docker Compose, including custom port mappings. It prefers port 8223 when that port is available. The frontend forwards API and WebSocket traffic on custom ports.
-- Discovery runs with Docker Engine on Linux. On Docker Desktop, connect to the server using its address.
-- For an existing installation that keeps its Compose file during updates, apply the new discovery service and shared volume from the release’s Compose file before starting discovery.
+- The account picker now fills the phone screen, with profiles along the bottom and a fade into the dashboard. The PIN prompt is more compact.
+- In Configuration, navigation moves above the settings and the page leaves room for the mini player. The profile preview and power controls stack vertically on narrow screens.
 
-## Server setup
+## Mini player visualizer
 
-![](assets/images/releases/profiles.svg)
+![](assets/images/releases/visualizer.svg)
 
-- Choose a server name while creating your accounts. Existing installations get a default name and a persistent server ID when the database schema updates.
-- The wizard checks for an admin account, reports failed saves, and marks setup complete after the server and accounts have been saved.
-- If you reload the wizard before finishing, you can authenticate again and continue with the accounts you already saved.
-
-## Update checks and release publishing
-
-![](assets/images/releases/updates.svg)
-
-- Settings uses an in-app confirmation before installing an update. Update indicators clear when a new check finds that the server is up to date.
-- Update checks require matching backend and frontend release channels. The installer verifies that the downloaded versions still match the check before applying the update.
-- Backend and frontend version jobs can run independently and retry competing pushes. Production release manifests wait for the production version and Compose files and include the discovery service.
-
-## Interface polish
-
-![](assets/images/releases/track-actions.svg)
-
-- Text and password fields now animate their border color when focused.
+- When a track has no cover art, the visualizer now reads from the player’s existing audio analyser. Playback and the animation share the same audio connection.
